@@ -446,7 +446,7 @@ public class GlobalOptions {
             instance.setParametric(false);
         }
         if (outputFormat.equals(FormatType.FOREST)) {
-            isRefineAdd = true;
+            // forest shows a growing share of the trees per depth (REPLACE); --refineAdd adds them instead
             instance.setTilesVersion("1.0");
             instance.setTilingMode(TilingMode.EXPLICIT);
         }

@@ -13,11 +13,18 @@ public class Instanced3DModelTiler implements Tiler {
     private final Tiler delegate;
 
     public Instanced3DModelTiler() {
+        this(false);
+    }
+
+    /**
+     * @param forest forest output, always explicit
+     */
+    public Instanced3DModelTiler(boolean forest) {
         GlobalOptions globalOptions = GlobalOptions.getInstance();
-        if (globalOptions.getTilingMode() == TilingMode.IMPLICIT) {
+        if (!forest && globalOptions.getTilingMode() == TilingMode.IMPLICIT) {
             this.delegate = new Instanced3DModelImplicitTiler();
         } else {
-            this.delegate = new Instanced3DModelExplicitTiler();
+            this.delegate = new Instanced3DModelExplicitTiler(forest);
         }
     }
 

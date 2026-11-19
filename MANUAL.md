@@ -406,6 +406,19 @@ You need to specify `inputType` as shp and specify the path to the instance file
 java -jar mago-3d-tiler.jar --input "/input_path/i3dm" --output "/output_path/i3dm" --inputType "shp" --outputType "i3dm" --instance "/input_path/instance.gltf"
 ```
 
+### Instance refine modes
+
+`i3dm` and `forest` output place instances over several depths. Which instances a tile shows is fixed per instance
+(by its position), so the output is the same on every run.
+
+| Mode | Option | Tiles | Where an instance appears |
+|------|--------|-------|---------------------------|
+| Density `REPLACE` | (default) | Each depth shows a spatially even subset of the instances in the tile, about four times denser than the depth above, with a more detailed model LOD. Tiles with at most 128 instances show all of them. | In its leaf tile, and in coarser tiles if it was picked for them; a child always shows what its parent showed. |
+| `ADD` | `--refineAdd` | Each depth adds instances not shown above, at full model detail. | In exactly one tile. |
+
+`forest` output uses the same modes (3D Tiles 1.0, explicit tiling), starting with a larger geometric error.
+All instances of a run use one model: KML placemarks that point at different models are rejected; convert each model's placemarks separately.
+
 ---
 ## GIS Vector Data Conversion Cases
 

@@ -22,7 +22,6 @@ import com.gaia3d.process.postprocess.instance.Instanced3DModelV2;
 import com.gaia3d.process.preprocess.*;
 import com.gaia3d.process.tileprocess.Pipeline;
 import com.gaia3d.process.tileprocess.TilingProcess;
-import com.gaia3d.process.tileprocess.tile.ForestInstanceTiler;
 import com.gaia3d.process.tileprocess.tile.Instanced3DModelTiler;
 import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
 import com.gaia3d.terrain.QuantizedMeshTerrainHeightProvider;
@@ -85,12 +84,7 @@ public class InstancedProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaTransformBaker());
 
         /* Main-process */
-        TilingProcess tilingProcess;
-        if (isForest) {
-            tilingProcess = new ForestInstanceTiler();
-        } else {
-            tilingProcess = new Instanced3DModelTiler();
-        }
+        TilingProcess tilingProcess = new Instanced3DModelTiler(isForest);
 
         /* Post-process */
         List<PostProcess> postProcessors = new ArrayList<>();

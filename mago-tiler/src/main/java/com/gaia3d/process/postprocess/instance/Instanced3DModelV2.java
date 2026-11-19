@@ -3,6 +3,7 @@ package com.gaia3d.process.postprocess.instance;
 import com.gaia3d.basic.exchangable.GaiaSet;
 import com.gaia3d.basic.model.GaiaAttribute;
 import com.gaia3d.basic.model.GaiaScene;
+import com.gaia3d.basic.types.LevelOfDetail;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.gltf.GltfWriterOptions;
 import com.gaia3d.converter.gltf.tiles.InstancedModelGltfWriter;
@@ -25,6 +26,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -34,6 +36,11 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Instanced3DModelV2 implements ContentModel {
     private static final String MAGIC = "glb";
     private final InstancedModelGltfWriter gltfWriter;
+    /**
+     * The instance model batched once per LOD and shared by every tile of that LOD; each tile only writes its own
+     * instance transforms.
+     */
+    private final Map<Integer, GaiaSet> batchedModels = new ConcurrentHashMap<>();
 
     public Instanced3DModelV2() {
         GltfWriterOptions gltfOptions = GltfWriterOptions.builder()
@@ -196,22 +203,22 @@ public class Instanced3DModelV2 implements ContentModel {
 
     private void createInstance(File file, ContentInfo contentInfo, TileInfo tileInfo, GaiaFeatureTable featureTable, GaiaBatchTableMap<String, List<String>> batchTableMap) {
         try {
-            GaiaScene firstGaiaScene = tileInfo.getScene();
-            firstGaiaScene = firstGaiaScene.clone();
-
-            GaiaSet set = GaiaSet.fromGaiaScene(firstGaiaScene);
-            tileInfo.setSet(set);
-
-            List<TileInfo> batchTileInfos = new ArrayList<>();
-            batchTileInfos.add(tileInfo);
-
-            GaiaBatcher gaiaBatcher = new GaiaBatcher();
-            GaiaSet gaiaSet = gaiaBatcher.runBatching(batchTileInfos, contentInfo.getNodeCode(), contentInfo.getLod());
-            GaiaScene resultGaiaScene = new GaiaScene(gaiaSet);
+            LevelOfDetail lod = contentInfo.getLod();
+            GaiaSet batchedModel = batchedModels.computeIfAbsent(lod.getLevel(), level -> batchModel(tileInfo.getScene(), lod));
+            GaiaScene resultGaiaScene = new GaiaScene(batchedModel);
             gltfWriter.writeGlb(resultGaiaScene, file, featureTable, batchTableMap);
         } catch (Exception e) {
             log.error("[ERROR] :", e);
             throw new RuntimeException(e);
         }
+    }
+
+    private GaiaSet batchModel(GaiaScene instanceScene, LevelOfDetail lod) {
+        TileInfo modelTileInfo = TileInfo.builder()
+                .scene(instanceScene)
+                .set(GaiaSet.fromGaiaScene(instanceScene.clone()))
+                .isI3dm(true)
+                .build();
+        return new GaiaBatcher().runBatching(List.of(modelTileInfo), "instance_lod" + lod.getLevel(), lod);
     }
 }

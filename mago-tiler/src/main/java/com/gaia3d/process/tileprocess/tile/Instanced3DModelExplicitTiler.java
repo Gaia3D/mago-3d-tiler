@@ -18,7 +18,6 @@ import com.gaia3d.process.tileprocess.tile.tileset.node.BoundingVolume;
 import com.gaia3d.process.tileprocess.tile.tileset.node.Content;
 import com.gaia3d.process.tileprocess.tile.tileset.node.Node;
 import com.gaia3d.util.DecimalUtils;
-import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix4d;
 
@@ -28,19 +27,40 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.stream.Collectors;
 
-@SuppressWarnings("ALL")
+/**
+ * Explicit i3dm tiling for the i3dm and forest outputs.
+ * <p>
+ * Logical nodes (no content) split the input until a node holds at most {@code maxInstance} instances within
+ * {@code maximumDistance}. Below them, content nodes split into quadrants for each LOD from maxLod to minLod:
+ * <ul>
+ *     <li>REPLACE (default): density LOD. A content node shows a spatially thinned subset of the instances in its
+ *     bounds, which grows with depth and always contains the parent's subset; the minLod level shows every instance.
+ *     A node with few instances shows all of them, which is plain REPLACE.</li>
+ *     <li>ADD ({@code --refineAdd}): each instance appears in exactly one content node, at LOD0; deeper nodes add
+ *     the instances not shown yet.</li>
+ * </ul>
+ * The subsets come from {@link InstanceRanks}, so the output does not depend on the order of the input or on chance.
+ */
 @Slf4j
-@NoArgsConstructor
 public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler {
 
-    private final double maximumGeometricError = 64.0;
+    private final double maximumGeometricError;
     private final double maximumDistance = 1000.0; // 1km
-    private GlobalOptions globalOptions = GlobalOptions.getInstance();
+    private final GlobalOptions globalOptions = GlobalOptions.getInstance();
     private double instanceGeometricError = 1.0;
+
+    public Instanced3DModelExplicitTiler() {
+        this(false);
+    }
+
+    /**
+     * @param forest forest output, which starts with a larger geometric error so trees are seen from farther away
+     */
+    public Instanced3DModelExplicitTiler(boolean forest) {
+        this.maximumGeometricError = forest ? 128.0 : 64.0;
+    }
 
     @Override
     public Tileset run(List<TileInfo> tileInfos) {
@@ -50,6 +70,7 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
         if (instanceGeometricError < maximumGeometricError) {
             instanceGeometricError = maximumGeometricError;
         }
+        InstanceRanks.assign(tileInfos);
 
         GaiaBoundingBox globalBoundingBox = calcCartographicBoundingBox(tileInfos);
         Matrix4d transformMatrix = getTransformMatrixFromCartographic(globalBoundingBox);
@@ -62,12 +83,7 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
         root.setTransformMatrix(transformMatrix, globalOptions.isClassicTransformMatrix());
         root.setGeometricError(instanceGeometricError * 2);
 
-        try {
-            createNode(root, tileInfos, 0);
-        } catch (IOException e) {
-            log.error("[ERROR] :", e);
-            throw new RuntimeException(e);
-        }
+        createNode(root, tileInfos, 0, 0);
 
         Tileset tileset;
         if ("1.0".equals(globalOptions.getTilesVersion())) {
@@ -133,113 +149,123 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
         }
     }
 
-    private void createNode(Node parentNode, List<TileInfo> tileInfos, int nodeDepth) throws IOException {
-        BoundingVolume parentBoundingVolume = parentNode.getBoundingVolume();
-        BoundingVolume squareBoundingVolume = parentBoundingVolume.createSqureBoundingVolume();
-
-        long instanceLimit = globalOptions.getMaxInstance();
-        long instanceCount = tileInfos.size();
-        boolean isRefineAdd = globalOptions.isRefineAdd();
-
-        GaiaBoundingBox gaiaBoundingBox = parentNode.getBoundingBox();
-        if (gaiaBoundingBox == null) {
-            gaiaBoundingBox = calcCartographicBoundingBox(tileInfos);
+    /**
+     * @param shownRank instances ranked below it are shown by an ancestor content node (REPLACE: they stay in the
+     *                  subset, ADD: they are already in the tileset)
+     */
+    private void createNode(Node parentNode, List<TileInfo> tileInfos, int shownRank, int nodeDepth) {
+        if (tileInfos.isEmpty()) {
+            return;
         }
-        double distance = gaiaBoundingBox.getLongestDistance();
+        BoundingVolume squareBoundingVolume = parentNode.getBoundingVolume().createSqureBoundingVolume();
+        boolean isContentPhase = parentNode.getNodeCode().contains("C");
+
         if (nodeDepth > globalOptions.getMaxNodeDepth()) {
             log.warn("[WARN][Tile] Node depth limit exceeded : {}", nodeDepth);
-            Node childNode = createContentNode(parentNode, tileInfos, 0);
-            if (childNode != null) {
-                parentNode.getChildren().add(childNode);
+            ContentNode contentNode = createContentNode(parentNode, tileInfos, shownRank, 0, true);
+            if (contentNode != null) {
+                parentNode.getChildren().add(contentNode.node());
             }
             return;
         }
 
-        if (instanceCount > instanceLimit || distance > maximumDistance) {
-            List<List<TileInfo>> childrenScenes = squareBoundingVolume.distributeScene(tileInfos);
-            for (int index = 0; index < childrenScenes.size(); index++) {
-                List<TileInfo> childTileInfos = childrenScenes.get(index);
+        GaiaBoundingBox gaiaBoundingBox = calcCartographicBoundingBox(tileInfos);
+        boolean tooLarge = tileInfos.size() > globalOptions.getMaxInstance() || gaiaBoundingBox.getLongestDistance() > maximumDistance;
+        List<List<TileInfo>> childrenScenes = tileInfos.size() > 1 ? squareBoundingVolume.distributeScene(tileInfos) : List.of(tileInfos);
+        for (int index = 0; index < childrenScenes.size(); index++) {
+            List<TileInfo> childTileInfos = childrenScenes.get(index);
+            if (childTileInfos.isEmpty()) {
+                continue;
+            }
+            if (tooLarge && !isContentPhase) {
                 Node childNode = createLogicalNode(parentNode, childTileInfos, index);
-                if (childNode != null) {
-                    parentNode.getChildren().add(childNode);
-                    createNode(childNode, childTileInfos, nodeDepth + 1);
-                }
-            }
-        } else if (instanceCount > 1) {
-            List<List<TileInfo>> childrenScenes = squareBoundingVolume.distributeScene(tileInfos);
-            for (int index = 0; index < childrenScenes.size(); index++) {
-                List<TileInfo> childTileInfos = childrenScenes.get(index);
-                // shuffle
-                Collections.shuffle(childTileInfos);
-                Node childNode = createContentNode(parentNode, childTileInfos, index);
-                if (childNode != null) {
-                    parentNode.getChildren().add(childNode);
-                    Content content = childNode.getContent();
-                    if (content != null) {
-                        ContentInfo contentInfo = content.getContentInfo();
-
-                        if (isRefineAdd) {
-                            createNode(childNode, contentInfo.getRemainTileInfos(), nodeDepth + 1);
-                        } else {
-                            createNode(childNode, childTileInfos, nodeDepth + 1);
-                        }
-                    } else {
-                        createNode(childNode, childTileInfos, nodeDepth + 1);
-                    }
-                }
-            }
-        } else if (!tileInfos.isEmpty()) {
-            Node childNode = createContentNode(parentNode, tileInfos, 0);
-            if (childNode != null) {
                 parentNode.getChildren().add(childNode);
-                Content content = childNode.getContent();
-                if (content != null) {
-                    ContentInfo contentInfo = content.getContentInfo();
-                    createNode(childNode, contentInfo.getRemainTileInfos(), nodeDepth + 1);
-                } else {
-                    createNode(childNode, tileInfos, nodeDepth + 1);
-                }
+                createNode(childNode, childTileInfos, shownRank, nodeDepth + 1);
+                continue;
+            }
+            ContentNode contentNode = createContentNode(parentNode, childTileInfos, shownRank, index, false);
+            if (contentNode == null) {
+                continue;
+            }
+            parentNode.getChildren().add(contentNode.node());
+            if (!contentNode.terminal()) {
+                int childShownRank = contentNode.shownRank();
+                List<TileInfo> nextTileInfos = globalOptions.isRefineAdd() ? unshown(childTileInfos, childShownRank) : childTileInfos;
+                createNode(contentNode.node(), nextTileInfos, childShownRank, nodeDepth + 1);
             }
         }
     }
 
-    private Node createLogicalNode(Node parentNode, List<TileInfo> tileInfos, int index) {
-        if (tileInfos.isEmpty()) {
-            return null;
+    private static List<TileInfo> unshown(List<TileInfo> tileInfos, int shownRank) {
+        List<TileInfo> result = new ArrayList<>();
+        for (TileInfo tileInfo : tileInfos) {
+            if (tileInfo.getSerial() >= shownRank) {
+                result.add(tileInfo);
+            }
         }
-        String nodeCode = parentNode.getNodeCode();
-        nodeCode = nodeCode + index;
+        return result;
+    }
+
+    private Node createLogicalNode(Node parentNode, List<TileInfo> tileInfos, int index) {
+        String nodeCode = parentNode.getNodeCode() + index;
         log.info("[Tile][LogicalNode][" + nodeCode + "][OBJECT{}]", tileInfos.size());
 
-        double geometricError = instanceGeometricError;
         GaiaBoundingBox childBoundingBox = calcCartographicBoundingBox(tileInfos);
         Matrix4d transformMatrix = getTransformMatrixFromCartographic(childBoundingBox);
         if (globalOptions.isClassicTransformMatrix()) {
             rotateX90(transformMatrix);
         }
 
-        BoundingVolume boundingVolume = new BoundingVolume(childBoundingBox, BoundingVolume.BoundingVolumeType.REGION);
-        geometricError = DecimalUtils.cutFast(geometricError);
-
         Node childNode = new Node();
         childNode.setParent(parentNode);
         childNode.setTransformMatrix(transformMatrix, globalOptions.isClassicTransformMatrix());
-        childNode.setBoundingVolume(boundingVolume);
+        childNode.setBoundingVolume(new BoundingVolume(childBoundingBox, BoundingVolume.BoundingVolumeType.REGION));
         childNode.setNodeCode(nodeCode);
-        childNode.setGeometricError(geometricError);
+        childNode.setGeometricError(DecimalUtils.cutFast(instanceGeometricError));
         childNode.setRefine(Node.RefineType.REPLACE);
         childNode.setChildren(new ArrayList<>());
         return childNode;
     }
 
-    private Node createContentNode(Node parentNode, List<TileInfo> tileInfos, int index) {
-        if (tileInfos.isEmpty()) {
-            return null;
-        }
-        GlobalOptions globalOptions = GlobalOptions.getInstance();
+    /**
+     * @param shownRank instances ranked below it are shown by this node or an ancestor
+     * @param terminal  the node has no content children
+     */
+    private record ContentNode(Node node, int shownRank, boolean terminal) {
+    }
+
+    /**
+     * @param tileInfos instances in the node, ordered by rank
+     * @param terminal  the node shows all of them and has no children (node depth limit)
+     */
+    private ContentNode createContentNode(Node parentNode, List<TileInfo> tileInfos, int shownRank, int index, boolean terminal) {
+        boolean refineAdd = globalOptions.isRefineAdd();
         int minLevel = globalOptions.getMinLod();
         int maxLevel = globalOptions.getMaxLod();
-        boolean refineAdd = globalOptions.isRefineAdd();
+
+        String nodeCode = parentNode.getNodeCode();
+        if (!nodeCode.contains("C")) {
+            nodeCode = nodeCode + "C";
+        }
+        LevelOfDetail lod = getLodByNodeCode(LevelOfDetail.getByLevel(minLevel), LevelOfDetail.getByLevel(maxLevel), nodeCode);
+        if (lod == LevelOfDetail.NONE) {
+            // REPLACE stops after minLod; ADD never gets here since its minLod node shows every remaining instance
+            return null;
+        }
+        terminal = terminal || lod.getLevel() <= minLevel;
+        nodeCode = nodeCode + index;
+
+        int count = tileInfos.size();
+        if (!terminal && count > GlobalConstants.DEFAULT_MIN_I3DM_FEATURE_COUNT) {
+            count = Math.max(contentBatchSize(tileInfos.size()), refineAdd ? 0 : InstanceRanks.countBelow(tileInfos, shownRank));
+        }
+        List<TileInfo> contentTileInfos = new ArrayList<>(tileInfos.subList(0, Math.min(count, tileInfos.size())));
+        int childShownRank = contentTileInfos.isEmpty() ? shownRank : Math.max(shownRank, contentTileInfos.get(contentTileInfos.size() - 1).getSerial() + 1);
+        if (!refineAdd && count >= tileInfos.size()) {
+            // every instance of the node is shown, so descendants show all of theirs too
+            childShownRank = Integer.MAX_VALUE;
+        }
+        log.info("[Tile][ContentNode][" + nodeCode + "][LOD{}][OBJECT{}/{}]", refineAdd ? 0 : lod.getLevel(), contentTileInfos.size(), tileInfos.size());
 
         GaiaBoundingBox childBoundingBox = calcCartographicBoundingBox(tileInfos);
         Matrix4d transformMatrix = getTransformMatrixFromCartographic(childBoundingBox);
@@ -247,137 +273,53 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
             rotateX90(transformMatrix);
         }
 
-        BoundingVolume boundingVolume = new BoundingVolume(childBoundingBox, BoundingVolume.BoundingVolumeType.REGION);
-
-        String nodeCode = parentNode.getNodeCode();
-        LevelOfDetail minLod = LevelOfDetail.getByLevel(minLevel);
-        LevelOfDetail maxLod = LevelOfDetail.getByLevel(maxLevel);
-        boolean hasContent = nodeCode.contains("C");
-        if (!hasContent) {
-            nodeCode = nodeCode + "C";
+        double geometricError = Math.min(refineAdd ? 8.0 : 16.0, parentNode.getGeometricError() / 2);
+        if (terminal) {
+            geometricError = Math.min(geometricError, Math.max(1.0, lod.getGeometricError()));
         }
-        LevelOfDetail lod = getLodByNodeCode(minLod, maxLod, nodeCode);
-        boolean terminalRefineAddContent = refineAdd && lod.getLevel() <= minLevel;
-        if (lod == LevelOfDetail.NONE) {
-            if (!refineAdd) {
-                return null;
-            }
-            lod = minLod;
-            terminalRefineAddContent = true;
-        }
-
-        if (refineAdd) {
-            lod = LevelOfDetail.LOD0;
-        }
-
-        nodeCode = nodeCode + index;
-        int lodError = lod.getGeometricError();
-        if (refineAdd) {
-            double parentGeometricError = parentNode.getGeometricError();
-            if (parentGeometricError > 8) {
-                lodError = 8;
-            } else if (parentGeometricError > 1) {
-                lodError = (int) (parentGeometricError / 2);
-            }
-        }
-
-        log.info("[Tile][ContentNode][" + nodeCode + "][LOD{}][OBJECT{}]", lod.getLevel(), tileInfos.size());
-
-        int divideSize = tileInfos.size() / 4;
-        if (divideSize > GlobalConstants.DEFAULT_MAX_I3DM_FEATURE_COUNT) {
-            divideSize = GlobalConstants.DEFAULT_MAX_I3DM_FEATURE_COUNT;
-        } else if (divideSize < GlobalConstants.DEFAULT_MIN_I3DM_FEATURE_COUNT) {
-            divideSize = GlobalConstants.DEFAULT_MIN_I3DM_FEATURE_COUNT;
-        }
-        //int divideSize = globalOptions.getMaxInstance();
-        // divide by globalOptions.getMaxInstance()
-
-        List<TileInfo> resultInfos;
-        List<TileInfo> remainInfos;
-
-        if (refineAdd) {
-            if (terminalRefineAddContent) {
-                resultInfos = tileInfos.stream()
-                        .limit(tileInfos.size())
-                        .collect(Collectors.toList());
-                remainInfos = tileInfos.stream()
-                        .skip(tileInfos.size())
-                        .collect(Collectors.toList());
-            } else {
-                resultInfos = tileInfos.stream()
-                        .limit(divideSize)
-                        .collect(Collectors.toList());
-                remainInfos = tileInfos.stream()
-                        .skip(divideSize)
-                        .collect(Collectors.toList());
-            }
-        } else {
-            resultInfos = tileInfos.stream()
-                    .limit(tileInfos.size())
-                    .collect(Collectors.toList());
-            remainInfos = tileInfos.stream()
-                    .skip(0)
-                    .collect(Collectors.toList());
-        }
-
         Node childNode = new Node();
         childNode.setParent(parentNode);
         childNode.setTransformMatrix(transformMatrix, globalOptions.isClassicTransformMatrix());
-        childNode.setBoundingVolume(boundingVolume);
+        childNode.setBoundingVolume(new BoundingVolume(childBoundingBox, BoundingVolume.BoundingVolumeType.REGION));
         childNode.setNodeCode(nodeCode);
-
-        if (lodError < 1.0) {
-            lodError = 1;
-        }
-        childNode.setGeometricError(lodError);
+        childNode.setGeometricError(Math.max(1.0, (int) geometricError));
         childNode.setChildren(new ArrayList<>());
+        childNode.setRefine(refineAdd ? Node.RefineType.ADD : Node.RefineType.REPLACE);
 
-        //childNode.setRefine(refineAdd ? Node.RefineType.ADD : Node.RefineType.REPLACE);
-        if (refineAdd) {
-            childNode.setRefine(Node.RefineType.ADD);
+        ContentInfo contentInfo = new ContentInfo();
+        contentInfo.setName(nodeCode);
+        contentInfo.setLod(refineAdd ? LevelOfDetail.LOD0 : lod);
+        contentInfo.setBoundingBox(calcCartographicBoundingBox(contentTileInfos));
+        contentInfo.setNodeCode(nodeCode);
+        contentInfo.setTileInfos(contentTileInfos);
+        Content content = new Content();
+        if ("1.0".equals(globalOptions.getTilesVersion())) {
+            content.setUri("data/" + nodeCode + ".i3dm");
         } else {
-            childNode.setRefine(Node.RefineType.REPLACE);
+            content.setUri("data/" + nodeCode + ".glb");
         }
+        content.setContentInfo(contentInfo);
+        childNode.setContent(content);
+        return new ContentNode(childNode, childShownRank, terminal || (refineAdd && contentTileInfos.size() >= tileInfos.size()));
+    }
 
-        if (!resultInfos.isEmpty()) {
-            ContentInfo contentInfo = new ContentInfo();
-            contentInfo.setName(nodeCode);
-            contentInfo.setLod(lod);
-            contentInfo.setBoundingBox(childBoundingBox);
-            contentInfo.setNodeCode(nodeCode);
-            contentInfo.setTileInfos(resultInfos);
-            contentInfo.setRemainTileInfos(remainInfos);
-            Content content = new Content();
-            if ("1.0".equals(globalOptions.getTilesVersion())) {
-                content.setUri("data/" + nodeCode + ".i3dm");
-            } else {
-                content.setUri("data/" + nodeCode + ".glb");
-            }
-            content.setContentInfo(contentInfo);
-            childNode.setContent(content);
-        } else {
-            log.warn("[WARN][Tile][ContentNode][{}] No content", nodeCode);
+    private static int contentBatchSize(int instanceCount) {
+        int divideSize = instanceCount / 4;
+        if (divideSize > GlobalConstants.DEFAULT_MAX_I3DM_FEATURE_COUNT) {
+            return GlobalConstants.DEFAULT_MAX_I3DM_FEATURE_COUNT;
         }
-        return childNode;
+        return Math.max(divideSize, GlobalConstants.DEFAULT_MIN_I3DM_FEATURE_COUNT);
     }
 
     private LevelOfDetail getLodByNodeCode(LevelOfDetail minLod, LevelOfDetail maxLod, String nodeCode) {
-        LevelOfDetail levelOfDetail;
-        int minLevel = minLod.getLevel();
-        int maxLevel = maxLod.getLevel();
-
         String[] splitCode = nodeCode.split("C");
-        if (splitCode.length > 1) {
-            String contentLevel = nodeCode.split("C")[1];
-            int level = maxLevel - contentLevel.length();
-            if (level < minLevel) {
-                level = -1;
-            }
-            levelOfDetail = LevelOfDetail.getByLevel(level);
-        } else {
+        if (splitCode.length <= 1) {
             return maxLod;
         }
-
-        return levelOfDetail;
+        int level = maxLod.getLevel() - splitCode[1].length();
+        if (level < minLod.getLevel()) {
+            return LevelOfDetail.NONE;
+        }
+        return LevelOfDetail.getByLevel(level);
     }
 }
