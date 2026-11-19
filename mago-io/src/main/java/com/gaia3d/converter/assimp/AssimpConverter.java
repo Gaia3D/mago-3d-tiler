@@ -279,6 +279,7 @@ public class AssimpConverter implements Converter {
         float roughness = 0.0f;
         float opacity = 1.0f;
         boolean doubleSided = false;
+        float metallic = -1.0f;
         int properties = aiMaterial.mNumProperties();
         for (int i = 0; i < properties; i++) {
             long address = aiMaterial.mProperties().get(i);
@@ -324,6 +325,10 @@ public class AssimpConverter implements Converter {
                 if (value < 1.0f) {
                     shininess = value;
                 }
+            } else if (normalizedPropertyKey.contains("metallicfactor")) {
+                ByteBuffer byteBuffer = ByteBuffer.wrap(data);
+                byteBuffer.order(ByteOrder.LITTLE_ENDIAN);
+                metallic = byteBuffer.getFloat();
             } else if (normalizedPropertyKey.contains("roughness")) {
                 ByteBuffer byteBuffer = ByteBuffer.wrap(data);
                 byteBuffer.order(ByteOrder.LITTLE_ENDIAN);
@@ -362,6 +367,14 @@ public class AssimpConverter implements Converter {
         if (specResult == 0) {
             specVector4d = new Vector4d(specColor.r(), specColor.g(), specColor.b(), specColor.a());
             material.setSpecularColor(specVector4d);
+        }
+
+        AIColor4D emissiveColor = AIColor4D.create();
+        if (Assimp.aiGetMaterialColor(aiMaterial, Assimp.AI_MATKEY_COLOR_EMISSIVE, Assimp.aiTextureType_NONE, 0, emissiveColor) == 0) {
+            material.setEmissiveColor(new Vector4d(emissiveColor.r(), emissiveColor.g(), emissiveColor.b(), 1.0));
+        }
+        if (metallic >= 0.0f) {
+            material.setMetallic(metallic);
         }
 
         if (shininess > 0.0f) {
@@ -613,6 +626,20 @@ public class AssimpConverter implements Converter {
             material.getTextures().put(TextureType.NORMALS, textures);
         }
 
+        // glTF PBR maps; Assimp's glTF2 importer puts the packed metallic-roughness map under UNKNOWN and occlusion under LIGHTMAP
+        boolean isGltf = formatType == FormatType.GLTF || formatType == FormatType.GLB;
+        addTexture(material, TextureType.EMISSIVE, findTexture(aiMaterial, path, embeddedTextures, Assimp.aiTextureType_EMISSIVE), path);
+        String metallicRoughness = isGltf ? findTexture(aiMaterial, path, embeddedTextures, Assimp.aiTextureType_UNKNOWN) : null;
+        if (metallicRoughness == null) {
+            metallicRoughness = findTexture(aiMaterial, path, embeddedTextures, Assimp.aiTextureType_METALNESS);
+        }
+        addTexture(material, TextureType.METALNESS, metallicRoughness, path);
+        String occlusion = findTexture(aiMaterial, path, embeddedTextures, Assimp.aiTextureType_AMBIENT_OCCLUSION);
+        if (occlusion == null && isGltf) {
+            occlusion = findTexture(aiMaterial, path, embeddedTextures, Assimp.aiTextureType_LIGHTMAP);
+        }
+        addTexture(material, TextureType.AMBIENT_OCCLUSION, occlusion, path);
+
         if (0.0f < opacity && opacity < 1.0f) {
             material.setBlend(true);
         }
@@ -620,9 +647,62 @@ public class AssimpConverter implements Converter {
         return material;
     }
 
+    /**
+     * Path of the first texture of an Assimp texture type, resolved like the diffuse texture
+     * (embedded "*n" references and the embedded_textures folder), or null when the material has none.
+     */
+    private String findTexture(AIMaterial aiMaterial, String path, List<String> embeddedTextures, int aiTextureType) {
+        if (Assimp.aiGetMaterialTextureCount(aiMaterial, aiTextureType) <= 0) {
+            return null;
+        }
+        AIString texturePath = AIString.calloc();
+        try {
+            Assimp.aiGetMaterialTexture(aiMaterial, aiTextureType, 0, texturePath, (IntBuffer) null, null, null, null, null, null);
+            String texPath = texturePath.dataString();
+            if (texPath.isEmpty()) {
+                return null;
+            }
+            File parentPath = new File(path);
+            if (texPath.startsWith("*")) {
+                texPath = "embedded_textures" + File.separator + embeddedTextures.get(Integer.parseInt(texPath.substring(1)));
+            } else {
+                String embeddedTexturePath = "embedded_textures" + File.separator + new File(texPath).getName();
+                File inputFile = new File(parentPath, embeddedTexturePath);
+                if (inputFile.exists() && inputFile.isFile()) {
+                    texPath = embeddedTexturePath;
+                }
+            }
+            File file = ImageUtils.getChildFile(parentPath, texPath);
+            if (file != null && file.exists() && file.isFile()) {
+                return ImageUtils.getChildPath(parentPath, texPath);
+            }
+            log.warn("[WARN] Texture is not found: {}", texPath);
+            return null;
+        } finally {
+            texturePath.free();
+        }
+    }
+
+    private void addTexture(GaiaMaterial material, TextureType type, String texturePath, String parentPath) {
+        if (texturePath == null) {
+            return;
+        }
+        GaiaTexture texture = new GaiaTexture();
+        texture.setType(type);
+        texture.setPath(texturePath);
+        texture.setParentPath(parentPath);
+        List<GaiaTexture> textures = new ArrayList<>();
+        textures.add(texture);
+        material.getTextures().put(type, textures);
+    }
+
     private boolean parseBooleanMaterialProperty(byte[] data) {
         if (data == null || data.length == 0) {
             return false;
+        }
+        if (data.length == 1) {
+            // one-byte bool, as Assimp's glTF2 importer stores $mat.twosided
+            return data[0] != 0;
         }
 
         String value = new String(data, StandardCharsets.UTF_8).trim().toLowerCase(Locale.ROOT);
