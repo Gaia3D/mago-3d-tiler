@@ -109,6 +109,16 @@ or using short options
 java -jar mago-3d-tiler.jar -i "/data/input/sample" -o "/data/output/sample"
 ```
 
+The jar runs on Windows x64, Linux x64/arm64 and macOS x64/arm64 (Apple Silicon). Building from source needs a JDK 25, not a JRE.
+
+Photogrammetry conversion (`-pg`) uses OpenGL. On a Linux server without a display, start a virtual display with `xvfb` first:
+
+```
+sudo apt-get install -y xvfb
+Xvfb :1 -screen 0 1024x768x24 &
+DISPLAY=:1 java -jar mago-3d-tiler.jar -i "/data/input/sample" -o "/data/output/sample" -pg
+```
+
 ### JVM memory tuning
 mago 3DTiler can require a large Java heap for large meshes, point clouds, CityGML, or photogrammetry inputs. The warning `Maximum memory is less than the recommended 16GB` checks the JVM maximum heap, not the physical RAM installed on the PC.
 

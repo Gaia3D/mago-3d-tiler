@@ -27,21 +27,12 @@ dependencies {
     implementation "org.citygml4j:citygml4j-cityjson:3.0.0"
     implementation "com.github.mreutegg:laszip4j:0.17"
 
-    runtimeOnly "org.lwjgl:lwjgl::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-assimp::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-opengl::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-stb::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-ktx::natives-linux"
-
-    runtimeOnly "org.lwjgl:lwjgl::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-assimp::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-opengl::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-stb::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-ktx::natives-windows"
+    // LWJGL natives for every platform the jar and the Docker image (amd64, arm64) run on
+    ["linux", "linux-arm64", "macos", "macos-arm64", "windows"].each { platform ->
+        ["lwjgl", "lwjgl-assimp", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-stb", "lwjgl-ktx"].each { module ->
+            runtimeOnly "org.lwjgl:$module::natives-$platform"
+        }
+    }
 }
 
 test {
