@@ -279,18 +279,18 @@ public class GaiaBatcher {
         }).collect(Collectors.toList());
         setMaterialsIndexInList(textureMaterials, textureDataSet);
 
-        /* 1. clamp texture use materials */
-        List<GaiaMaterial> clampMaterials = textureMaterials.stream().filter((material) -> !material.isRepeat()).collect(Collectors.toList());
+        /* 1. clamp texture use materials, merged into atlases */
+        List<GaiaMaterial> clampMaterials = textureMaterials.stream().filter((material) -> !keepsOwnTextures(material)).collect(Collectors.toList());
         List<GaiaBufferDataSet> clampDataSets = textureDataSet.stream().filter((bufferDataSet) -> {
             GaiaMaterial material = findMaterial(textureMaterials, bufferDataSet.getMaterialId());
-            return !material.isRepeat();
+            return !keepsOwnTextures(material);
         }).collect(Collectors.toList());
 
-        /* 2. repeat pattern texture use materials */
-        List<GaiaMaterial> repeatMaterials = textureMaterials.stream().filter(GaiaMaterial::isRepeat).collect(Collectors.toList());
+        /* 2. repeat pattern and PBR-map materials keep their own textures and UVs */
+        List<GaiaMaterial> repeatMaterials = textureMaterials.stream().filter(this::keepsOwnTextures).collect(Collectors.toList());
         List<GaiaBufferDataSet> repeatDataSets = textureDataSet.stream().filter((bufferDataSet) -> {
             GaiaMaterial material = findMaterial(textureMaterials, bufferDataSet.getMaterialId());
-            return material.isRepeat();
+            return keepsOwnTextures(material);
         }).collect(Collectors.toList());
 
         setMaterialsIndexInList(clampMaterials, clampDataSets);
@@ -300,19 +300,17 @@ public class GaiaBatcher {
         List<GaiaBufferDataSet> resultBufferDatas = new ArrayList<>();
         List<GaiaMaterial> resultMaterials = new ArrayList<>();
         if (!clampDataSets.isEmpty() && !clampMaterials.isEmpty()) {
-            Map<Integer, Boolean> doubleSidedByMaterialId = clampMaterials.stream()
-                    .collect(Collectors.toMap(GaiaMaterial::getId, GaiaMaterial::isDoubleSided));
-            List<GaiaMaterial> singleSidedMaterials = clampMaterials.stream()
-                    .filter(material -> !material.isDoubleSided())
-                    .collect(Collectors.toList());
-            List<GaiaMaterial> doubleSidedMaterials = clampMaterials.stream()
-                    .filter(GaiaMaterial::isDoubleSided)
-                    .collect(Collectors.toList());
-            List<GaiaBufferDataSet> singleSidedDataSets = getBufferDataSetsByDoubleSided(clampDataSets, doubleSidedByMaterialId, false);
-            List<GaiaBufferDataSet> doubleSidedDataSets = getBufferDataSetsByDoubleSided(clampDataSets, doubleSidedByMaterialId, true);
-
-            appendBatchedClampAtlas(lod, nodeCode, false, singleSidedDataSets, singleSidedMaterials, resultBufferDatas, resultMaterials);
-            appendBatchedClampAtlas(lod, nodeCode, true, doubleSidedDataSets, doubleSidedMaterials, resultBufferDatas, resultMaterials);
+            // one atlas per sidedness and alpha mode, so the atlas material can carry them
+            Map<String, List<GaiaMaterial>> materialsByAtlas = clampMaterials.stream()
+                    .collect(Collectors.groupingBy(GaiaBatcher::atlasKey, java.util.TreeMap::new, Collectors.toList()));
+            for (Map.Entry<String, List<GaiaMaterial>> entry : materialsByAtlas.entrySet()) {
+                Set<Integer> materialIds = entry.getValue().stream().map(GaiaMaterial::getId).collect(Collectors.toSet());
+                List<GaiaBufferDataSet> atlasDataSets = clampDataSets.stream()
+                        .filter(dataSet -> materialIds.contains(dataSet.getMaterialId()))
+                        .collect(Collectors.toList());
+                boolean doubleSided = entry.getValue().getFirst().isDoubleSided();
+                appendBatchedClampAtlas(lod, nodeCode, doubleSided, entry.getKey(), atlasDataSets, new ArrayList<>(entry.getValue()), resultBufferDatas, resultMaterials);
+            }
         }
 
         if (!repeatDataSets.isEmpty() && !repeatMaterials.isEmpty()) {
@@ -531,22 +529,37 @@ public class GaiaBatcher {
         }).collect(Collectors.toList());
     }
 
-    private List<GaiaBufferDataSet> getBufferDataSetsByDoubleSided(List<GaiaBufferDataSet> dataSets, Map<Integer, Boolean> doubleSidedByMaterialId, boolean doubleSided) {
-        return dataSets.stream()
-                .filter(dataSet -> {
-                    Boolean materialDoubleSided = doubleSidedByMaterialId.get(dataSet.getMaterialId());
-                    return materialDoubleSided != null && materialDoubleSided == doubleSided;
-                })
-                .collect(Collectors.toList());
+    private static final List<TextureType> PBR_MAP_TYPES = List.of(TextureType.NORMALS, TextureType.METALNESS, TextureType.AMBIENT_OCCLUSION, TextureType.EMISSIVE);
+
+    /**
+     * A material keeps its own textures (no atlas) when its UVs repeat or when it has PBR maps, which a
+     * diffuse-only atlas cannot carry.
+     */
+    private boolean keepsOwnTextures(GaiaMaterial material) {
+        if (material.isRepeat()) {
+            return true;
+        }
+        Map<TextureType, List<GaiaTexture>> textures = material.getTextures();
+        return PBR_MAP_TYPES.stream().anyMatch(type -> textures.get(type) != null && !textures.get(type).isEmpty());
     }
 
-    private void appendBatchedClampAtlas(LevelOfDetail lod, String nodeCode, boolean doubleSided, List<GaiaBufferDataSet> dataSets, List<GaiaMaterial> materials, List<GaiaBufferDataSet> resultBufferDataSets, List<GaiaMaterial> resultMaterials) {
+    private static String atlasKey(GaiaMaterial material) {
+        String sides = material.isDoubleSided() ? "double_sided" : "single_sided";
+        if (material.isBlend()) {
+            return sides + "_blend";
+        } else if (!material.isOpaque()) {
+            return sides + "_mask_" + material.getAlphaCutoff();
+        }
+        return sides;
+    }
+
+    private void appendBatchedClampAtlas(LevelOfDetail lod, String nodeCode, boolean doubleSided, String atlasKey, List<GaiaBufferDataSet> dataSets, List<GaiaMaterial> materials, List<GaiaBufferDataSet> resultBufferDataSets, List<GaiaMaterial> resultMaterials) {
         if (dataSets.isEmpty() || materials.isEmpty()) {
             return;
         }
 
         setMaterialsIndexInList(materials, dataSets);
-        String atlasNodeCode = doubleSided ? nodeCode + "_double_sided" : nodeCode + "_single_sided";
+        String atlasNodeCode = nodeCode + "_" + atlasKey;
         // a tile whose sources exceed one atlas at the LOD texel budget gets several atlases
         GaiaTextureCoordinator planner = new GaiaTextureCoordinator(atlasNodeCode, materials, dataSets);
         List<List<GaiaMaterial>> groups = planner.groupMaterialsForAtlases(lod);
