@@ -1,5 +1,6 @@
 package com.gaia3d.process;
 
+import com.gaia3d.basic.exception.TileProcessingException;
 import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.assimp.validation.GaiaSceneValidationReportCollector;
@@ -27,6 +28,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -192,8 +195,10 @@ public class TilingPipeline implements Pipeline {
                     }
                     contentInfo.deleteTexture();
                     tileInfosClone.clear();
-                } catch (RuntimeException e) {
-                    log.error("[ERROR][PostProcess] : ", e);
+                } catch (RuntimeException | Error e) {
+                    // a missing content file breaks the tileset, so the run fails instead of skipping it
+                    log.error("[ERROR][PostProcess] {} : ", contentInfo.getName(), e);
+                    throw e;
                 }
             };
             tasks.add(callableTask);
@@ -292,9 +297,11 @@ public class TilingPipeline implements Pipeline {
 
     private void executeThread(ExecutorService executorService, List<Runnable> tasks) throws InterruptedException {
         activeExecutor = executorService;
+        List<Future<?>> futures = new ArrayList<>();
         try {
             for (Runnable task : tasks) {
                 Future<?> future = executorService.submit(task);
+                futures.add(future);
                 if (globalOptions.isDebug()) {
                     future.get();
                 }
@@ -310,6 +317,25 @@ public class TilingPipeline implements Pipeline {
             }
         } while (!executorService.awaitTermination(2, TimeUnit.SECONDS));
         activeExecutor = null;
+
+        // a task that threw (OutOfMemoryError included) only reports it through its future
+        List<Throwable> failures = new ArrayList<>();
+        for (Future<?> future : futures) {
+            try {
+                future.get();
+            } catch (ExecutionException e) {
+                failures.add(e.getCause());
+            } catch (CancellationException e) {
+                failures.add(e);
+            }
+        }
+        if (!failures.isEmpty()) {
+            Throwable first = failures.get(0);
+            log.error("[ERROR] {} of {} tasks failed, first: {}", failures.size(), tasks.size(), first.toString());
+            TileProcessingException exception = new TileProcessingException(failures.size() + " of " + tasks.size() + " tasks failed: " + first);
+            exception.initCause(first);
+            throw exception;
+        }
     }
 
     // runs when the JVM is stopped mid-run: worker threads keep writing while shutdown hooks run, so stop them first
