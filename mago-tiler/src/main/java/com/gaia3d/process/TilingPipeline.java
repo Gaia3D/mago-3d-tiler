@@ -152,6 +152,7 @@ public class TilingPipeline implements Pipeline {
         log.info("[Tile] Writing tileset file.");
         tilesetBuildResult = tilingProcess.runWithResult(tileInfos);
         tileset = tilesetBuildResult.tileset();
+        tileset.normalizeGeometricError();
         tilingProcess.writeTileset(tileset);
         log.info("[Tile] End the tiling process.");
     }

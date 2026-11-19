@@ -1,0 +1,117 @@
+{
+  "A00-glb" : {
+    "rootCenter" : [ -5.209836188670174E-14, -4.686688010015464E-13, 0.2560000831779993 ],
+    "contents" : 1,
+    "implicit" : false
+  },
+  "A02-obj" : {
+    "rootCenter" : [ 2.4890563956145253E-6, 2.200364883440202E-6, 0.4329449991730151 ],
+    "contents" : 1,
+    "implicit" : false
+  },
+  "A05-fbx" : {
+    "rootCenter" : [ 2.489057066087428E-6, 2.1588944320176644E-6, 0.43294484551196133 ],
+    "contents" : 1,
+    "implicit" : false
+  },
+  "A06-dae" : {
+    "rootCenter" : [ -5.810750968895127E-14, -2.299688152382174E-6, 0.46291345075939033 ],
+    "contents" : 1,
+    "implicit" : false
+  },
+  "B00-glb-5186" : {
+    "rootCenter" : [ 124.87028343508379, 32.57393172501905, -0.539101197495904 ],
+    "contents" : 2,
+    "implicit" : false
+  },
+  "B00-glb-lonlat" : {
+    "rootCenter" : [ 127.00000605652234, 37.000004857745594, 0.539101162356916 ],
+    "contents" : 2,
+    "implicit" : false
+  },
+  "B80-dae-kml" : {
+    "rootCenter" : [ 102.82389891108136, 16.468622885739123, 7.899209254640235 ],
+    "contents" : 4,
+    "implicit" : false
+  },
+  "B100-cartesian-obj" : {
+    "rootCenter" : [ 3.429723681159684, 3.385181890176743, 306.82607111038897 ],
+    "contents" : 4,
+    "implicit" : false
+  },
+  "B03-geojson" : {
+    "rootCenter" : [ 127.18277910231411, 37.61700913045239, 48.00001489135756 ],
+    "contents" : 41,
+    "implicit" : false
+  },
+  "B03-geojson-implicit" : {
+    "rootCenter" : [ 127.18277910231411, 37.61920946314686, 48.00001489135756 ],
+    "contents" : 15,
+    "implicit" : true
+  },
+  "B06-shp" : {
+    "rootCenter" : [ 126.92611492479584, 37.526073771444885, 140.00004944284387 ],
+    "contents" : 48,
+    "implicit" : false
+  },
+  "B06-shp-egm96" : {
+    "rootCenter" : [ 126.92611492457371, 37.52607377169608, 162.76540117141445 ],
+    "contents" : 48,
+    "implicit" : false
+  },
+  "B09-gpkg" : {
+    "rootCenter" : [ 126.92611492479584, 37.526073771444885, 140.00004944284387 ],
+    "contents" : 48,
+    "implicit" : false
+  },
+  "B07-pipe-geojson" : {
+    "rootCenter" : [ 127.26688051541326, 36.50539592918511, 55.475848213725335 ],
+    "contents" : 1801,
+    "implicit" : false
+  },
+  "B50-citygml" : {
+    "rootCenter" : [ 127.18277910199568, 37.61700913087332, 76.49248827382044 ],
+    "contents" : 41,
+    "implicit" : false
+  },
+  "B72-ifc-kml" : {
+    "rootCenter" : [ 126.9249747126936, 37.502776251208864, 11.447648814125277 ],
+    "contents" : 4,
+    "implicit" : false
+  },
+  "P00-las" : {
+    "rootCenter" : [ 129.29058427332555, 35.836116240549764, 75.84068127441407 ],
+    "contents" : 311,
+    "implicit" : false
+  },
+  "P00-las-1.0" : {
+    "rootCenter" : [ 129.29058427332555, 35.836116240549764, 75.84068127441407 ],
+    "contents" : 311,
+    "implicit" : false
+  },
+  "P00-las-implicit" : {
+    "rootCenter" : [ 129.29058427332555, 35.836116240549764, 75.84068127441407 ],
+    "contents" : 311,
+    "implicit" : true
+  },
+  "P06-copc" : {
+    "rootCenter" : [ -86.01921075782178, 40.04044244397935, 859.515 ],
+    "contents" : 586,
+    "implicit" : false
+  },
+  "B52-citygml-lod4" : {
+    "rootCenter" : [ 8.422505134308624, 49.10319357850336, 115.05884655917731 ],
+    "contents" : 18,
+    "implicit" : false
+  },
+  "I04-i3dm-replace" : {
+    "rootCenter" : [ 126.23572941208836, 34.43248210097223, 5.411474374752978E-5 ],
+    "contents" : 296,
+    "implicit" : false
+  },
+  "I04-i3dm-add" : {
+    "rootCenter" : [ 126.23572941208836, 34.43248210097223, 5.411474374752978E-5 ],
+    "contents" : 279,
+    "implicit" : false
+  }
+}

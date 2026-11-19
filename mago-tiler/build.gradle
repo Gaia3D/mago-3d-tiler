@@ -50,6 +50,33 @@ test {
     }
 }
 
+// Local release checks against the dataset root (-Dmago.test.data=... or MAGO_TEST_DATA, see MagoTestConfig).
+def registerReleaseTest = { String name, String tag, String text ->
+    tasks.register(name, Test) {
+        description = text
+        group = "verification"
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform {
+            includeTags tag
+        }
+        maxHeapSize = providers.systemProperty("mago.test.heap").getOrElse("8g")
+        ["mago.test.data", "mago.test.output", "mago.test.ssd", "mago.test.check", "mago.test.updateBaseline"].each { key ->
+            def value = providers.systemProperty(key).getOrNull()
+            if (value != null) {
+                systemProperty key, value
+            }
+        }
+        outputs.upToDateWhen { false }
+        testLogging {
+            events "passed", "skipped", "failed"
+            exceptionFormat "full"
+        }
+    }
+}
+registerReleaseTest("smokeTest", "smoke", "Runs the small release cases and checks the output against the stored baseline.")
+registerReleaseTest("releaseTest", "release", "Runs all local release cases and checks each output.")
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
