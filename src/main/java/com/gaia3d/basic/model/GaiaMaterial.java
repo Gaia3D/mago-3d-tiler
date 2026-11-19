@@ -35,6 +35,9 @@ public class GaiaMaterial extends MaterialStructure implements Serializable {
     private Vector4d specularColor = new Vector4d(1.0, 1.0, 1.0, 1.0);
     private float shininess = 0.0f;
     private float roughness = 0.0f;
+    // glTF PBR factors from the source; metallic < 0 means the source has none
+    private float metallic = -1.0f;
+    private Vector4d emissiveColor = new Vector4d(0.0, 0.0, 0.0, 1.0);
     private float alphaCutoff = 0.22f;
     private boolean isRepeat = false;
     private boolean isBlend = false;
@@ -97,6 +100,7 @@ public class GaiaMaterial extends MaterialStructure implements Serializable {
         this.diffuseColor = null;
         this.ambientColor = null;
         this.specularColor = null;
+        this.emissiveColor = null;
         this.textures = null;
         this.isRepeat = false;
         this.isBlend = false;
@@ -111,6 +115,8 @@ public class GaiaMaterial extends MaterialStructure implements Serializable {
         newMaterial.setSpecularColor(new Vector4d(this.specularColor));
         newMaterial.setShininess(this.shininess);
         newMaterial.setRoughness(this.roughness);
+        newMaterial.setMetallic(this.metallic);
+        newMaterial.setEmissiveColor(this.emissiveColor == null ? null : new Vector4d(this.emissiveColor));
         newMaterial.setRepeat(isRepeat);
         newMaterial.setBlend(isBlend);
         newMaterial.setOpaque(isOpaque);
