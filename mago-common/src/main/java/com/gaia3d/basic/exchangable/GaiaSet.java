@@ -215,6 +215,38 @@ public class GaiaSet implements Serializable {
                 FileUtils.copyFile(imageFile, outputImageFile);
             }
         }
+        copyNonDiffuseTextures(material, copyDirectory);
+    }
+
+    /**
+     * readFile points every texture at the images folder, so normal, metallic-roughness, occlusion and emissive maps
+     * are copied there too (original size; LODs are resized on load by GaiaTexture.loadImage(lod)).
+     */
+    private void copyNonDiffuseTextures(GaiaMaterial material, Path copyDirectory) throws IOException {
+        for (Map.Entry<TextureType, List<GaiaTexture>> entry : material.getTextures().entrySet()) {
+            if (entry.getKey() == TextureType.DIFFUSE || entry.getValue() == null) {
+                continue;
+            }
+            for (GaiaTexture texture : entry.getValue()) {
+                if (texture == null || texture.getPath() == null || texture.getParentPath() == null) {
+                    continue;
+                }
+                File imageFile = ImageUtils.correctPath(new File(texture.getParentPath()), new File(texture.getPath()));
+                if (!imageFile.exists()) {
+                    log.error("[ERROR] Texture Input Image Path is not exists. {}", texture.getPath());
+                    continue;
+                }
+                Path imagesFolderPath = copyDirectory.resolve("images");
+                if (imagesFolderPath.toFile().mkdirs()) {
+                    log.debug("Images Directory created: {}", imagesFolderPath);
+                }
+                File outputImageFile = imagesFolderPath.resolve(imageFile.getName()).toFile();
+                if (!outputImageFile.getAbsolutePath().equals(imageFile.getAbsolutePath()) && !outputImageFile.exists()) {
+                    FileUtils.copyFile(imageFile, outputImageFile);
+                }
+                texture.setPath(imageFile.getName());
+            }
+        }
     }
 
     /**
@@ -279,6 +311,7 @@ public class GaiaSet implements Serializable {
                 }
             }
         }
+        copyNonDiffuseTextures(material, copyDirectory);
     }
 
     private GaiaRectangle calcTexcoordBoundingRectangle(GaiaBufferDataSet bufferDataSet) {
