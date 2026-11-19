@@ -118,5 +118,10 @@
     "rootCenter" : [ 8.561805748904408, 50.040287115390974, 88.84004181958483 ],
     "contents" : 101,
     "implicit" : false
+  },
+  "P04-laz-intensity" : {
+    "rootCenter" : [ 4.397253270849293, 52.19521371926006, 151.275 ],
+    "contents" : 246,
+    "implicit" : false
   }
 }

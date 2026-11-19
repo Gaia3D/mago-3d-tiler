@@ -80,7 +80,8 @@ class SmokeReleaseTest {
                 new SmokeCase("P00-las", "P00-hwangyonggak-las", "-c", "32652"),
                 new SmokeCase("P00-las-1.0", "P00-hwangyonggak-las", "-c", "32652", "-tilesVersion", "1.0"),
                 new SmokeCase("P00-las-implicit", "P00-hwangyonggak-las", "-c", "32652", "--tilingMode", "implicit"),
-                new SmokeCase("P06-copc", "P06-classification-las")
+                new SmokeCase("P06-copc", "P06-classification-las"),
+                new SmokeCase("P04-laz-intensity", "P04-github-posikifi-las")
         );
     }
 

@@ -61,6 +61,7 @@ public class LasConverter {
         LasRecordFormat recordFormat = LasRecordFormat.fromFormatNumber(recordFormatValue);
         boolean hasRgbColor = recordFormat != null && recordFormat.hasColor;
         printHeaderInfo(header);
+        IntensityRange intensityRange = hasRgbColor ? null : sampleIntensityRange(reader, file);
 
         boolean isForce4ByteRGB = options.isForce4ByteRgb();
         boolean isForceCrs = options.isForceCrs();
@@ -128,7 +129,7 @@ public class LasConverter {
                 z += terrainHeight;
             }
 
-            byte[] rgb = getRgbColor(point, hasRgbColor, isForce4ByteRGB);
+            byte[] rgb = getRgbColor(point, hasRgbColor, isForce4ByteRGB, intensityRange);
             GaiaLasPoint gaiaLasPoint = GaiaLasPoint.builder()
                     .x(x)
                     .y(y)
@@ -150,19 +151,74 @@ public class LasConverter {
         }
     }
 
-    private byte[] getRgbColor(LASPoint point, boolean hasRGB, boolean force4ByteRGB) {
+    private byte[] getRgbColor(LASPoint point, boolean hasRGB, boolean force4ByteRGB, IntensityRange intensityRange) {
         if (hasRGB) {
             if (force4ByteRGB) {
                 return getColorByByteRGB(point); // only for test
             } else {
                 return getColorByRGB(point);
             }
+        } else if (intensityRange != null) {
+            return intensityRange.toGray(point.getIntensity());
         } else {
             byte[] rgb = new byte[3];
             rgb[0] = (byte) -127;
             rgb[1] = (byte) -127;
             rgb[2] = (byte) -127;
             return rgb;
+        }
+    }
+
+    private static final int INTENSITY_SAMPLE_SIZE = 200_000;
+
+    /**
+     * Intensity range (1st to 99th percentile of the first points) used to shade files without RGB.
+     * Most files use only part of the 16-bit range, so a fixed scale would come out nearly black or white.
+     *
+     * @return null when the file has no usable intensity (all values equal)
+     */
+    private IntensityRange sampleIntensityRange(LASReader reader, File file) {
+        int[] histogram = new int[65536];
+        int count = 0;
+        try (CloseablePointIterable points = reader.getCloseablePoints()) {
+            for (LASPoint point : points) {
+                histogram[point.getIntensity()]++;
+                if (++count >= INTENSITY_SAMPLE_SIZE) {
+                    break;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[WARN] Failed to sample intensity of {}: {}", file.getName(), e.getMessage());
+            return null;
+        }
+        int low = percentile(histogram, count, 0.01);
+        int high = percentile(histogram, count, 0.99);
+        if (count == 0 || high <= low) {
+            log.info("[Load] {} has no RGB and no intensity variation, using a flat color.", file.getName());
+            return null;
+        }
+        log.info("[Load] {} has no RGB, shading by intensity {}-{}.", file.getName(), low, high);
+        return new IntensityRange(low, high);
+    }
+
+    private static int percentile(int[] histogram, int count, double fraction) {
+        long target = (long) Math.ceil(count * fraction);
+        long cumulative = 0;
+        for (int value = 0; value < histogram.length; value++) {
+            cumulative += histogram[value];
+            if (cumulative >= Math.max(1, target)) {
+                return value;
+            }
+        }
+        return histogram.length - 1;
+    }
+
+    private record IntensityRange(int low, int high) {
+        byte[] toGray(int intensity) {
+            double ratio = (double) (intensity - low) / (high - low);
+            ratio = Math.max(0.0, Math.min(1.0, ratio));
+            byte gray = (byte) Math.round(ratio * 255);
+            return new byte[]{gray, gray, gray};
         }
     }
 
