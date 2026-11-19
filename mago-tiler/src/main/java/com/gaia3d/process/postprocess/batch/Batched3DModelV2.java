@@ -81,6 +81,7 @@ public class Batched3DModelV2 implements ContentModel {
 
         GaiaBatcher gaiaBatcher = new GaiaBatcher();
         GaiaSet batchedSet = gaiaBatcher.runBatching(contentInfo.getTileInfos(), contentInfo.getNodeCode(), contentInfo.getLod());
+        GaiaBufferSimplifier.simplifyForLod(batchedSet, contentInfo.getLod());
         String nodeCode = contentInfo.getNodeCode();
 
         List<TileInfo> tileInfos = contentInfo.getTileInfos();

@@ -24,6 +24,9 @@ public class GlobalConstants {
     public static final int DEFAULT_MAX_INSTANCE = 1024 * 64 * 2;
     public static final int DEFAULT_MAX_I3DM_FEATURE_COUNT = 1024;
     public static final int DEFAULT_MIN_I3DM_FEATURE_COUNT = 128;
+    // batched REPLACE LODs are simplified within this share of their geometric error, unless it saves less than the minimum
+    public static final double LOD_SIMPLIFY_ERROR_RATIO = 0.5;
+    public static final double LOD_SIMPLIFY_MIN_REDUCTION = 0.1;
     public static final int DEFAULT_POINT_PER_TILE = 200000;
     public static final float DEFAULT_POINT_RATIO = 100;
     public static final float POINTSCLOUD_HORIZONTAL_GRID = 500.0f; // in meters

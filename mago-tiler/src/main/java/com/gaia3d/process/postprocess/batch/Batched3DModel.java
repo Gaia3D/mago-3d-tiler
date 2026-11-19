@@ -85,6 +85,7 @@ public class Batched3DModel implements ContentModel {
 
         GaiaBatcher gaiaBatcher = new GaiaBatcher();
         GaiaSet batchedSet = gaiaBatcher.runBatching(contentInfo.getTileInfos(), contentInfo.getNodeCode(), contentInfo.getLod());
+        GaiaBufferSimplifier.simplifyForLod(batchedSet, contentInfo.getLod());
 
         int featureTableJSONByteLength;
         int batchTableJSONByteLength;
