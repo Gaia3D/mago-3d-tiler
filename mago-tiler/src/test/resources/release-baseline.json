@@ -113,5 +113,10 @@
     "rootCenter" : [ 126.23572941208836, 34.43248210097223, 5.411474374752978E-5 ],
     "contents" : 279,
     "implicit" : false
+  },
+  "C01-citygml-xlink" : {
+    "rootCenter" : [ 8.561805748904408, 50.040287115390974, 88.84004181958483 ],
+    "contents" : 101,
+    "implicit" : false
   }
 }

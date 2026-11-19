@@ -72,6 +72,7 @@ class SmokeReleaseTest {
                 new SmokeCase("B50-citygml", "B50-wangsuk2-citygml", "-c", "5186"),
                 new SmokeCase("B52-citygml-lod4", "B52-house-citygml", "-c", "25832"),
                 new SmokeCase("B72-ifc-kml", "B72-student-room-ifc"),
+                new SmokeCase("C01-citygml-xlink", "../temp-sample/LoD2-Flughafen", "-c", "25832"),
                 // instanced
                 new SmokeCase("I04-i3dm-replace", "I04-forest-shp", "-c", "5179", "-it", "gpkg", "-ot", "i3dm", "-instance", instance),
                 new SmokeCase("I04-i3dm-add", "I04-forest-shp", "-c", "5179", "-it", "gpkg", "-ot", "i3dm", "-refineAdd", "-instance", instance),
@@ -98,7 +99,11 @@ class SmokeReleaseTest {
 
     @TestFactory
     Stream<DynamicTest> smoke() {
-        return cases().stream().map(smokeCase -> DynamicTest.dynamicTest(smokeCase.name(), () -> run(smokeCase)));
+        // -Dmago.test.cases=C01,B100 runs only the cases whose name contains one of the given parts
+        List<String> selected = Arrays.stream(System.getProperty("mago.test.cases", "").split(",")).map(String::trim).filter(part -> !part.isEmpty()).toList();
+        return cases().stream()
+                .filter(smokeCase -> selected.isEmpty() || selected.stream().anyMatch(smokeCase.name()::contains))
+                .map(smokeCase -> DynamicTest.dynamicTest(smokeCase.name(), () -> run(smokeCase)));
     }
 
     private void run(SmokeCase smokeCase) {
