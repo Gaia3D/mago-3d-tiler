@@ -217,6 +217,19 @@ Options for coordinate system and coordinate transformation.
 | `-rx`, `--rotateXAxis <arg>` |    No    | Rotate X-axis in degrees               |
 | `-fc`, `--flipCoordinate`    |    No    | Flip X/Y coordinates for 2D GIS data   |
 
+How the placement options combine:
+
+| Input | Placement | `--xOffset/--yOffset/--zOffset` | Height |
+| --- | --- | --- | --- |
+| 3D model with `--crs`/`--proj` | Model coordinates are read in that CRS | Added to the model coordinates before the CRS transform (CRS units) | Model Z, plus terrain and geoid if set |
+| 3D model with `--longitude/--latitude` | Model origin is placed at that point (local meters, transverse Mercator) | Added in meters east/north/up | Model Z, plus terrain and geoid if set |
+| 3D model with neither | Model coordinates are read as `EPSG:3857` meters | Same as with `--crs` | Same as with `--crs` |
+| GIS vector (SHP, GeoJSON, GPKG, CityGML) | Feature coordinates in `--crs` or the file's CRS | Meters east/north/up after placement | Altitude/height columns, plus terrain and geoid if set |
+| KML-placed models and instances (i3dm) | KML or point feature position | Meters east/north/up | Height above ground (terrain + geoid), or the given altitude plus geoid for `altitudeMode=absolute` |
+| `--crs 4978` (ECEF) | Model coordinates are ECEF | Not applied | As given |
+
+`--crs`/`--proj` and `--longitude/--latitude` cannot be used together. `--geoid` adds the geoid undulation to every output type (batched, instanced, photogrammetry), so orthometric heights become ellipsoidal heights.
+
 ### Tileset Options
 Options for 3D Tiles tileset generation.
 

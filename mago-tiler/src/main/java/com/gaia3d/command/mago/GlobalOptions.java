@@ -313,8 +313,15 @@ public class GlobalOptions {
         }
         instance.setTranslateOffset(translation);
 
+        boolean hasCrs = command.hasOption(ProcessOptions.CRS.getLongName()) || command.hasOption(ProcessOptions.PROJ4.getLongName());
+        boolean hasLonLat = command.hasOption(ProcessOptions.LONGITUDE.getLongName()) || command.hasOption(ProcessOptions.LATITUDE.getLongName());
+        if (hasCrs && hasLonLat) {
+            throw new IllegalArgumentException("'--crs'/'--proj' and '--longitude'/'--latitude' both set the placement; use only one. "
+                    + "Use --crs for data in a CRS, or --longitude/--latitude for a local model.");
+        }
+
         CRSFactory factory = new CRSFactory();
-        if (command.hasOption(ProcessOptions.CRS.getLongName()) || command.hasOption(ProcessOptions.PROJ4.getLongName())) {
+        if (hasCrs) {
             String crsString = command.getOptionValue(ProcessOptions.CRS.getLongName());
             String proj = command.getOptionValue(ProcessOptions.PROJ4.getLongName());
             CoordinateReferenceSystem sourceCrs = null;

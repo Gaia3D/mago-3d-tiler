@@ -36,6 +36,25 @@ public class GaiaCoordinateExtractor implements PreProcess {
         }
     }
 
+    /**
+     * Whether {@code --xOffset/--yOffset/--zOffset} are added to the source coordinates here, before the CRS
+     * transform. This holds for meshes placed by a CRS; for GIS vector and KML input the offset is applied
+     * afterwards by {@link GaiaTranslator} in the local frame.
+     */
+    public static boolean isOffsetAppliedInSourceCrs(GlobalOptions globalOptions) {
+        CoordinateReferenceSystem sourceCrs = globalOptions.getSourceCrs();
+        boolean isCartesian = sourceCrs != null && sourceCrs.getName().equals("EPSG:4978");
+        return !isCartesian && !globalOptions.isParametric() && globalOptions.getInputFormat() != FormatType.KML;
+    }
+
+    private Vector3d getSourceOffset() {
+        Vector3d offset = globalOptions.getTranslateOffset();
+        if (offset == null || !isOffsetAppliedInSourceCrs(globalOptions)) {
+            return new Vector3d();
+        }
+        return new Vector3d(offset);
+    }
+
     private TileInfo extractAndLocalize(TileInfo tileInfo) {
         GaiaScene scene = tileInfo.getScene();
         TileTransformInfo tileTransformInfo = tileInfo.getTileTransformInfo();
@@ -48,7 +67,8 @@ public class GaiaCoordinateExtractor implements PreProcess {
         Vector3d targetCenter = extractDegree(tileTransformInfo, scene);
         tileTransformInfo.setPosition(targetCenter);
 
-        Vector3d translation = new Vector3d(-sourceCenter.x, -sourceCenter.y, -sourceCenter.z);
+        Vector3d sourceOffset = getSourceOffset();
+        Vector3d translation = new Vector3d(-sourceCenter.x, -sourceCenter.y, -sourceCenter.z + sourceOffset.z);
         Matrix4d translationMatrix = new Matrix4d().translate(translation);
 
         for (GaiaNode node : nodes) {
@@ -73,7 +93,9 @@ public class GaiaCoordinateExtractor implements PreProcess {
 
         CoordinateReferenceSystem sourceCrs = globalOptions.getSourceCrs();
         if (!sourceCrs.getName().equals("EPSG:4326")) {
-            ProjCoordinate centerCoordinate = new ProjCoordinate(sourceCenter.x, sourceCenter.y, sourceCenter.z);
+            // vertices get the same source offset in transformNodeVertexPositionsToLocalCoords
+            Vector3d offsetCenter = new Vector3d(sourceCenter).add(getSourceOffset());
+            ProjCoordinate centerCoordinate = new ProjCoordinate(offsetCenter.x, offsetCenter.y, offsetCenter.z);
             ProjCoordinate centerDegreeCoordinate = GlobeUtils.transform(sourceCrs, centerCoordinate);
             Vector3d centerDegreeVector = new Vector3d(centerDegreeCoordinate.x, centerDegreeCoordinate.y, 0.0d);
 
@@ -136,7 +158,7 @@ public class GaiaCoordinateExtractor implements PreProcess {
             degreeCenter.set(position);
         } else {
             GaiaBoundingBox boundingBox = scene.updateBoundingBox();
-            Vector3d boxCenter = boundingBox.getCenter();
+            Vector3d boxCenter = new Vector3d(boundingBox.getCenter()).add(getSourceOffset());
             if (sourceCrs != null && sourceCrs.getName().equals("EPSG:4978")) {
                 degreeCenter = GlobeUtils.cartesianToGeographicWgs84(boxCenter);
             } else if (sourceCrs != null) {
@@ -173,10 +195,7 @@ public class GaiaCoordinateExtractor implements PreProcess {
             parentMatrix.mul(transformMatrix, transformMatrix);
         }
 
-        Vector3d offset = globalOptions.getTranslateOffset();
-        if (offset == null) {
-            offset = new Vector3d();
-        }
+        Vector3d offset = getSourceOffset();
 
         List<GaiaMesh> meshes = node.getMeshes();
         if (meshes != null) {

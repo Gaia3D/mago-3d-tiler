@@ -17,6 +17,7 @@ import com.gaia3d.process.tileprocess.TilingProcess;
 import com.gaia3d.process.tileprocess.tile.PhotogrammetryTiler;
 import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
 import com.gaia3d.terrain.QuantizedMeshTerrainHeightProvider;
+import com.gaia3d.terrain.HeightReference;
 import com.gaia3d.terrain.TerrainHeightProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.geotools.coverage.grid.GridCoverage2D;
@@ -63,7 +64,7 @@ public class PhotogrammetryProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaScaler());
 
         preProcessors.add(new PhotogrammetryRotation());
-        preProcessors.add(new GaiaTranslationForPhotogrammetry(terrainHeightProvider, geoidTiffs));
+        preProcessors.add(new GaiaTranslationForPhotogrammetry(new HeightReference(terrainHeightProvider, geoidTiffs)));
         PhotogrammetryMinimization gaiaMinimizer = new PhotogrammetryMinimization();
         preProcessors.add(gaiaMinimizer);
 

@@ -26,6 +26,7 @@ import com.gaia3d.process.tileprocess.tile.ForestInstanceTiler;
 import com.gaia3d.process.tileprocess.tile.Instanced3DModelTiler;
 import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
 import com.gaia3d.terrain.QuantizedMeshTerrainHeightProvider;
+import com.gaia3d.terrain.HeightReference;
 import com.gaia3d.terrain.TerrainHeightProvider;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -80,7 +81,7 @@ public class InstancedProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaTransformBaker());
 
         preProcessors.add(new GaiaTexCoordCorrection());
-        preProcessors.add(new InstanceTranslation(terrainHeightProvider));
+        preProcessors.add(new InstanceTranslation(new HeightReference(terrainHeightProvider, geoidTiffs)));
         preProcessors.add(new GaiaTransformBaker());
 
         /* Main-process */

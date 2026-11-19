@@ -27,6 +27,7 @@ import com.gaia3d.process.tileprocess.TilingProcess;
 import com.gaia3d.process.tileprocess.tile.Batched3DModelTiler;
 import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
 import com.gaia3d.terrain.QuantizedMeshTerrainHeightProvider;
+import com.gaia3d.terrain.HeightReference;
 import com.gaia3d.terrain.TerrainHeightProvider;
 import lombok.extern.slf4j.Slf4j;
 import org.geotools.coverage.grid.GridCoverage2D;
@@ -79,7 +80,7 @@ public class BatchedModelProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaTransformBaker());
 
         preProcessors.add(new GaiaCoordinateExtractor());
-        preProcessors.add(new GaiaTranslator(terrainHeightProvider, geoidTiffs));
+        preProcessors.add(new GaiaTranslator(new HeightReference(terrainHeightProvider, geoidTiffs)));
         preProcessors.add(new GaiaTexCoordCorrection());
         preProcessors.add(new GaiaTransformBaker());
 
