@@ -9,6 +9,10 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
+import javax.imageio.ImageIO;
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.nio.ByteBuffer;
@@ -17,6 +21,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
@@ -37,13 +45,18 @@ class MaterialReleaseTest {
         File output = MagoTestConfig.getOutputPath("material/" + name);
         MagoTestConfig.execute(new String[]{"-i", input.getAbsolutePath(), "-o", output.getAbsolutePath()}, true);
 
+        List<JsonNode> materials = readOutputMaterials(output);
+        materials.forEach(material -> log.info("[Material] {} {}", name, material));
+        return materials;
+    }
+
+    private static List<JsonNode> readOutputMaterials(File output) throws IOException {
         List<JsonNode> materials = new ArrayList<>();
         try (Stream<Path> files = Files.walk(output.toPath().resolve("data"))) {
             for (Path glb : files.filter(path -> path.toString().endsWith(".glb")).toList()) {
                 materials.addAll(readMaterials(glb));
             }
         }
-        materials.forEach(material -> log.info("[Material] {} {}", name, material));
         return materials;
     }
 
@@ -82,5 +95,40 @@ class MaterialReleaseTest {
         List<JsonNode> materials = convert("MetalRoughSpheres");
         Assertions.assertTrue(materials.stream().allMatch(material -> material.path("pbrMetallicRoughness").has("metallicRoughnessTexture")), "metallic-roughness map lost");
         Assertions.assertTrue(materials.stream().allMatch(material -> material.path("pbrMetallicRoughness").path("metallicFactor").asDouble() == 1.0), "metallic factor");
+    }
+
+    @Test
+    void cityGmlAppearance() throws IOException {
+        // the railway sample ships without its appearances folder, so each texture gets a placeholder image (#118)
+        File source = MagoTestConfig.getInputPath("B53-railway-citygml/Railway_Scene_v3.gml");
+        Assumptions.assumeTrue(source.isFile(), "sample not found: " + source);
+        File input = MagoTestConfig.getOutputPath("material/citygml-railway-input");
+        Files.createDirectories(input.toPath());
+        Files.copy(source.toPath(), input.toPath().resolve(source.getName()), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        Set<String> imageUris = new TreeSet<>();
+        Matcher matcher = Pattern.compile("<app:imageURI>([^<]+)</app:imageURI>").matcher(Files.readString(source.toPath()));
+        while (matcher.find()) {
+            imageUris.add(matcher.group(1).trim());
+        }
+        Assertions.assertFalse(imageUris.isEmpty(), "no textures in the sample");
+        for (String imageUri : imageUris) {
+            File image = new File(input, imageUri);
+            Files.createDirectories(image.getParentFile().toPath());
+            BufferedImage placeholder = new BufferedImage(32, 32, BufferedImage.TYPE_INT_RGB);
+            Graphics2D graphics = placeholder.createGraphics();
+            graphics.setColor(new Color(imageUri.hashCode() & 0xFFFFFF));
+            graphics.fillRect(0, 0, 32, 32);
+            graphics.dispose();
+            ImageIO.write(placeholder, "jpg", image);
+        }
+
+        File output = MagoTestConfig.getOutputPath("material/citygml-railway");
+        MagoTestConfig.execute(new String[]{"-i", input.getAbsolutePath(), "-o", output.getAbsolutePath(), "-c", "3068"}, true);
+        List<JsonNode> materials = readOutputMaterials(output);
+        long textured = materials.stream().filter(material -> material.path("pbrMetallicRoughness").has("baseColorTexture")).count();
+        long colored = materials.stream().filter(material -> !material.path("pbrMetallicRoughness").has("baseColorTexture")
+                && material.path("pbrMetallicRoughness").has("baseColorFactor")).count();
+        System.out.printf("[CityGML] %d texture images, %d textured and %d colored materials in the output%n", imageUris.size(), textured, colored);
+        Assertions.assertTrue(textured > 0, "textures lost");
     }
 }
