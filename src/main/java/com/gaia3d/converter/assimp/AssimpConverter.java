@@ -254,8 +254,11 @@ public class AssimpConverter implements Converter {
             if (filename.isEmpty()) {
                 filename = fileNameWithoutExtension + "_extracted_" + i + "." + ext;
             } else {
-                File file = new File(filename + "." + ext);
-                filename = file.getName();
+                // 3MF names keep their extension ("/3D/Textures/3.png"); others get the format hint appended
+                filename = new File(filename).getName();
+                if (!ext.isEmpty() && !filename.toLowerCase().endsWith("." + ext.toLowerCase())) {
+                    filename += "." + ext;
+                }
             }
 
             try (BufferedOutputStream stream = new BufferedOutputStream(new FileOutputStream(new File(path, filename)))) {
@@ -431,7 +434,7 @@ public class AssimpConverter implements Converter {
 
             // embedded texture check
             if (diffTexPath.startsWith("*")) {
-                String embeddedTexturePath = embeddedTextures.get(Integer.parseInt(diffTexPath.substring(1)));
+                String embeddedTexturePath = embeddedTexture(diffTexPath, embeddedTextures);
                 log.debug("Original Texture Path: {}", diffTexPath);
                 log.debug("Embedded Texture Path: {}", embeddedTexturePath);
                 diffTexPath = "embedded_textures" + File.separator + embeddedTexturePath;
@@ -478,7 +481,7 @@ public class AssimpConverter implements Converter {
 
             // embedded texture check
             if (ambientTexPath.startsWith("*")) {
-                String embeddedTexturePath = embeddedTextures.get(Integer.parseInt(ambientTexPath.substring(1)));
+                String embeddedTexturePath = embeddedTexture(ambientTexPath, embeddedTextures);
                 log.debug("Original Texture Path: {}", ambientTexPath);
                 log.debug("Embedded Texture Path: {}", embeddedTexturePath);
                 ambientTexPath = "embedded_textures" + File.separator + embeddedTexturePath;
@@ -517,7 +520,7 @@ public class AssimpConverter implements Converter {
 
             // embedded texture check
             if (specularTexPath.startsWith("*")) {
-                String embeddedTexturePath = embeddedTextures.get(Integer.parseInt(specularTexPath.substring(1)));
+                String embeddedTexturePath = embeddedTexture(specularTexPath, embeddedTextures);
                 log.debug("Original Texture Path: {}", specularTexPath);
                 log.debug("Embedded Texture Path: {}", embeddedTexturePath);
                 specularTexPath = "embedded_textures" + File.separator + embeddedTexturePath;
@@ -556,7 +559,7 @@ public class AssimpConverter implements Converter {
 
             // embedded texture check
             if (shininessTexPath.startsWith("*")) {
-                String embeddedTexturePath = embeddedTextures.get(Integer.parseInt(shininessTexPath.substring(1)));
+                String embeddedTexturePath = embeddedTexture(shininessTexPath, embeddedTextures);
                 log.debug("Original Texture Path: {}", shininessTexPath);
                 log.debug("Embedded Texture Path: {}", embeddedTexturePath);
                 shininessTexPath = "embedded_textures" + File.separator + embeddedTexturePath;
@@ -596,7 +599,7 @@ public class AssimpConverter implements Converter {
 
             // embedded texture check
             if (normalTexPath.startsWith("*")) {
-                String embeddedTexturePath = embeddedTextures.get(Integer.parseInt(normalTexPath.substring(1)));
+                String embeddedTexturePath = embeddedTexture(normalTexPath, embeddedTextures);
                 log.debug("Original Texture Path: {}", normalTexPath);
                 log.debug("Embedded Texture Path: {}", embeddedTexturePath);
                 normalTexPath = "embedded_textures" + File.separator + embeddedTexturePath;
@@ -648,6 +651,27 @@ public class AssimpConverter implements Converter {
     }
 
     /**
+     * File name in embedded_textures for an Assimp embedded reference: "*n" by index, or "*name" (3MF) by file name.
+     */
+    private String embeddedTexture(String reference, List<String> embeddedTextures) {
+        String key = reference.substring(1);
+        if (key.chars().allMatch(Character::isDigit) && !key.isEmpty()) {
+            int index = Integer.parseInt(key);
+            if (index < embeddedTextures.size()) {
+                return embeddedTextures.get(index);
+            }
+        }
+        String name = new File(key).getName();
+        for (String embedded : embeddedTextures) {
+            if (embedded.equals(name) || FilenameUtils.removeExtension(embedded).equals(name)) {
+                return embedded;
+            }
+        }
+        log.warn("[WARN] Embedded texture is not found: {}", reference);
+        return name;
+    }
+
+    /**
      * Path of the first texture of an Assimp texture type, resolved like the diffuse texture
      * (embedded "*n" references and the embedded_textures folder), or null when the material has none.
      */
@@ -664,7 +688,7 @@ public class AssimpConverter implements Converter {
             }
             File parentPath = new File(path);
             if (texPath.startsWith("*")) {
-                texPath = "embedded_textures" + File.separator + embeddedTextures.get(Integer.parseInt(texPath.substring(1)));
+                texPath = "embedded_textures" + File.separator + embeddedTexture(texPath, embeddedTextures);
             } else {
                 String embeddedTexturePath = "embedded_textures" + File.separator + new File(texPath).getName();
                 File inputFile = new File(parentPath, embeddedTexturePath);
