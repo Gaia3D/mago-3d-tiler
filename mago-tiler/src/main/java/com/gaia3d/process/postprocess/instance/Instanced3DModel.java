@@ -30,6 +30,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -197,13 +198,12 @@ public class Instanced3DModel implements ContentModel {
             batchTableMap.get("LOD").add(String.valueOf(lod));
 
             if (attributes != null) {
-                attributes.forEach((key, value) -> {
-                    String utf8Value = StringUtils.convertUTF8(value);
-                    batchTableMap.computeIfAbsent(key, k -> new ArrayList<>());
-                    batchTableMap.get(key).add(utf8Value);
-                });
+                Map<String, String> utf8Attributes = new LinkedHashMap<>();
+                attributes.forEach((key, value) -> utf8Attributes.put(key, StringUtils.convertUTF8(value)));
+                GaiaBatchTableMap.addAttributes(batchTableMap, utf8Attributes);
             }
         });
+        GaiaBatchTableMap.fillRows(batchTableMap);
 
         ObjectMapper objectMapper = new ObjectMapper();
         if (!globalOptions.isDebug()) {

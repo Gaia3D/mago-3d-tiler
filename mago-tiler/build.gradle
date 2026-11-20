@@ -52,7 +52,7 @@ def registerReleaseTest = { String name, String tag, String text ->
             includeTags tag
         }
         maxHeapSize = providers.systemProperty("mago.test.heap").getOrElse("8g")
-        ["mago.test.data", "mago.test.output", "mago.test.ssd", "mago.test.check", "mago.test.updateBaseline", "mago.test.cases"].each { key ->
+        ["mago.test.data", "mago.test.output", "mago.test.ssd", "mago.test.check", "mago.test.validator", "mago.test.updateBaseline", "mago.test.cases"].each { key ->
             def value = providers.systemProperty(key).getOrNull()
             if (value != null) {
                 systemProperty key, value

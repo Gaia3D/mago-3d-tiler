@@ -153,24 +153,36 @@ public class BatchedModelGltfWriter extends GltfWriter {
                 ByteBuffer stringBuffer = stringBuffers[0];
                 ByteBuffer offsetBuffer = stringBuffers[1];
 
-                int stringBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), stringBuffer.capacity(), -1, GL20.GL_ARRAY_BUFFER);
+                // EXT_structural_metadata buffer views start on 8-byte boundaries and have no target
+                alignTo8(bufferOffset, buffers);
+                int stringBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), stringBuffer.capacity(), -1, -1);
                 property.setValues(stringBufferViewId);
+                buffers.add(stringBuffer);
+                bufferOffset.addAndGet(stringBuffer.capacity());
 
                 BufferView stringBufferView = gltf.getBufferViews().get(stringBufferViewId);
                 stringBufferView.setName(name + "_values");
 
-                int offsetBufferViewId = createBufferView(gltf, 0, bufferOffset.get() + stringBuffer.capacity(), offsetBuffer.capacity(), -1, GL20.GL_ARRAY_BUFFER);
+                alignTo8(bufferOffset, buffers);
+                int offsetBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), offsetBuffer.capacity(), -1, -1);
                 property.setStringOffsets(offsetBufferViewId);
+                buffers.add(offsetBuffer);
+                bufferOffset.addAndGet(offsetBuffer.capacity());
 
                 BufferView offsetBufferView = gltf.getBufferViews().get(offsetBufferViewId);
                 offsetBufferView.setName(name + "_offsets");
-
-                bufferOffset.addAndGet(stringBuffer.capacity() + offsetBuffer.capacity());
-
-                buffers.add(stringBuffer);
-                buffers.add(offsetBuffer);
             });
         });
+        // keeps the buffers written after the properties aligned as well
+        alignTo8(bufferOffset, buffers);
+    }
+
+    private static void alignTo8(AtomicInteger offset, List<ByteBuffer> buffers) {
+        int padding = (8 - offset.get() % 8) % 8;
+        if (padding > 0) {
+            buffers.add(ByteBuffer.allocate(padding));
+            offset.addAndGet(padding);
+        }
     }
 
     private ByteBuffer[] createStringBuffers(List<String> strings) {
@@ -185,7 +197,6 @@ public class BatchedModelGltfWriter extends GltfWriter {
             totalStringLength += encodedFeatures[i].length;
         }
 
-        totalStringLength = padMultiple4(totalStringLength);
         int encodedFeaturesCount = (encodedFeatures.length + 1) * 4; // Each offset is an int (4 bytes)
 
         ByteBuffer stringBuffer = ByteBuffer.allocate(totalStringLength).order(ByteOrder.LITTLE_ENDIAN);

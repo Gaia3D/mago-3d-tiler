@@ -225,7 +225,11 @@ public class PointCloudGltfWriter extends GltfWriter {
 
         Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(originalTransformMatrix, positions);
         unsignedShortsPositions = Quantization.quantizeUnsignedShorts(positions, originalTransformMatrix, quantizationMatrix);
+        // the quantization matrix already holds the translation; glTF allows a matrix or TRS, not both
         node.setMatrix(quantizationMatrix.get(new float[16]));
+        node.setTranslation(null);
+        node.setRotation(null);
+        node.setScale(null);
 
         short[] normals = pointCloudBuffer.getNormals();
         byte[] colors = pointCloudBuffer.getColorBytes();

@@ -31,6 +31,8 @@ import static com.gaia3d.util.FileUtils.deleteDirectory;
  *     <li>{@code mago.test.output} / {@code MAGO_TEST_OUTPUT}: output root</li>
  *     <li>{@code mago.test.ssd} / {@code MAGO_TEST_SSD}: optional SSD copy of large inputs</li>
  *     <li>{@code mago.test.check} / {@code MAGO_TEST_CHECK}: set to {@code false} to skip output checks</li>
+ *     <li>{@code mago.test.validator} / {@code MAGO_TEST_VALIDATOR}: 3d-tiles-validator command, {@code off} to skip
+ *     (see {@link TilesValidator})</li>
  * </ul>
  * A case whose input is missing is skipped. Every run is checked with {@link TilesetChecker} and
  * appended to {@code release-report.jsonl} in the output root.
@@ -47,6 +49,7 @@ public class MagoTestConfig {
     public static final String REPORT_FILE = "release-report.jsonl";
 
     private static final boolean CHECK_OUTPUT = Boolean.parseBoolean(setting("mago.test.check", "MAGO_TEST_CHECK", "true"));
+    private static final TilesValidator VALIDATOR = new TilesValidator(setting("mago.test.validator", "MAGO_TEST_VALIDATOR", TilesValidator.DEFAULT_COMMAND));
     private static final Set<String> OUTPUT_OPTIONS = Set.of("-o", "-output", "--output");
     private static final Set<String> FILE_OPTIONS = Set.of("-i", "-input", "--input", "-te", "-terrain", "--terrain", "-ge", "-geoid", "--geoid", "-if", "-instance", "--instance");
     private static final Set<String> GEOID_OPTIONS = Set.of("-ge", "-geoid", "--geoid", "-if", "-instance", "--instance");
@@ -84,6 +87,9 @@ public class MagoTestConfig {
         TilesetChecker checker = null;
         if (failure == null && CHECK_OUTPUT && outputPath != null) {
             checker = TilesetChecker.check(new File(outputPath));
+            if (checker.isValid()) {
+                checker.getErrors().addAll(VALIDATOR.validate(new File(outputPath), checker.getContentCount()));
+            }
             log.info("[Check] {} {}", new File(outputPath).getName(), checker);
             checker.getErrors().stream().limit(20).forEach(error -> log.error("[Check] {}", error));
         }

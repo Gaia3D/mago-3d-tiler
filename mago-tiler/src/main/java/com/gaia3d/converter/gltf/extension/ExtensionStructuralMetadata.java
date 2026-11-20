@@ -82,6 +82,7 @@ public class ExtensionStructuralMetadata {
         ExtensionStructuralMetadata metadata = new ExtensionStructuralMetadata();
 
         Schema schema = new Schema();
+        schema.setId(EXTENSION_NAME);
         metadata.setSchema(schema);
 
         Map<String, SchemaClass> schemaClasses = new HashMap<>();
