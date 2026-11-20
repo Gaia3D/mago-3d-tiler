@@ -11,6 +11,7 @@ import com.gaia3d.util.ImageUtils;
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FilenameUtils;
+import org.joml.Matrix3d;
 import org.joml.Matrix4d;
 import org.joml.Vector2d;
 import org.joml.Vector3d;
@@ -165,6 +166,7 @@ public class AssimpConverter implements Converter {
 
         assert aiNode != null;
         GaiaNode node = processNode(gaiaScene, aiScene, aiNode, null, formatType);
+        Matrix4d axisConversion = formatType == FormatType.FBX ? fbxAxisConversion(aiScene) : null;
         List<GaiaScene> gaiaScenes = new ArrayList<>();
         for (GaiaNode childNode : node.getChildren()) {
             GaiaScene newScene = new GaiaScene();
@@ -178,6 +180,9 @@ public class AssimpConverter implements Converter {
             Matrix4d transformMatrix = new Matrix4d(node.getTransformMatrix());
 
             GaiaNode rootNode = new GaiaNode();
+            if (axisConversion != null) {
+                rootNode.setTransformMatrix(new Matrix4d(axisConversion));
+            }
             node.setName(node.getName());
             node.setParent(null);
             node.setTransformMatrix(new Matrix4d().identity());
@@ -202,6 +207,69 @@ public class AssimpConverter implements Converter {
         return gaiaScenes;
     }
 
+    /**
+     * Rotation from the axes an FBX file declares in its GlobalSettings (UpAxis, CoordAxis and their signs) to Z-up
+     * with X to the right, or null when the file is already Z-up or declares nothing. Assimp keeps FBX geometry in
+     * the file axes, so a Y-up FBX would otherwise lie on its side.
+     */
+    private Matrix4d fbxAxisConversion(AIScene aiScene) {
+        AIMetaData metaData = aiScene.mMetaData();
+        if (metaData == null) {
+            return null;
+        }
+        Integer upAxis = metaDataInt(metaData, "UpAxis");
+        Integer coordAxis = metaDataInt(metaData, "CoordAxis");
+        if (upAxis == null || coordAxis == null) {
+            return null;
+        }
+        Integer upSign = metaDataInt(metaData, "UpAxisSign");
+        Integer coordSign = metaDataInt(metaData, "CoordAxisSign");
+        Matrix4d rotation = axisConversion(upAxis, upSign == null ? 1 : upSign, coordAxis, coordSign == null ? 1 : coordSign);
+        if (rotation != null) {
+            log.info("[FBX] UpAxis {} CoordAxis {} converted to Z-up", "XYZ".charAt(upAxis), "XYZ".charAt(coordAxis));
+        }
+        return rotation;
+    }
+
+    /**
+     * Rotation that maps the right axis to X and the up axis to Z (axes 0, 1, 2 = X, Y, Z; sign -1 for the negative
+     * direction), or null when it is the identity or the axes are invalid.
+     */
+    static Matrix4d axisConversion(int upAxis, int upSign, int coordAxis, int coordSign) {
+        if (upAxis == coordAxis || upAxis < 0 || upAxis > 2 || coordAxis < 0 || coordAxis > 2) {
+            return null;
+        }
+        Vector3d up = new Vector3d().setComponent(upAxis, upSign < 0 ? -1.0 : 1.0);
+        Vector3d right = new Vector3d().setComponent(coordAxis, coordSign < 0 ? -1.0 : 1.0);
+        Vector3d forward = up.cross(right, new Vector3d());
+        // rows map the file axes onto X (right), Y (up x right) and Z (up)
+        Matrix3d rotation = new Matrix3d(right, forward, up).transpose();
+        if (rotation.equals(new Matrix3d(), 1e-9)) {
+            return null;
+        }
+        return new Matrix4d(rotation);
+    }
+
+    private static Integer metaDataInt(AIMetaData metaData, String key) {
+        AIString.Buffer keys = metaData.mKeys();
+        AIMetaDataEntry.Buffer values = metaData.mValues();
+        for (int i = 0; i < metaData.mNumProperties(); i++) {
+            if (!key.equals(keys.get(i).dataString())) {
+                continue;
+            }
+            AIMetaDataEntry entry = values.get(i);
+            ByteBuffer data = entry.mData(8);
+            return switch (entry.mType()) {
+                case Assimp.AI_INT32, Assimp.AI_UINT32 -> data.getInt(0);
+                case Assimp.AI_UINT64, Assimp.AI_INT64 -> (int) data.getLong(0);
+                case Assimp.AI_FLOAT -> Math.round(data.getFloat(0));
+                case Assimp.AI_DOUBLE -> (int) Math.round(data.getDouble(0));
+                default -> null;
+            };
+        }
+        return null;
+    }
+
     private GaiaScene convertScene(AIScene aiScene, String filePath, String fileName) {
         FormatType formatType = FormatType.requireFromExtension(FilenameUtils.getExtension(fileName));
         GaiaScene gaiaScene = new GaiaScene();
@@ -222,6 +290,10 @@ public class AssimpConverter implements Converter {
 
         assert node != null;
         Matrix4d rootTransform = node.getTransformMatrix();
+        Matrix4d axisConversion = formatType == FormatType.FBX ? fbxAxisConversion(aiScene) : null;
+        if (axisConversion != null) {
+            rootTransform = axisConversion.mul(rootTransform, new Matrix4d());
+        }
 
         node.setTransformMatrix(rootTransform);
         node.recalculateTransform();
