@@ -83,4 +83,12 @@ class GeoreferenceReleaseTest {
         double geoid = run("i3dm-egm96", "I04-forest-shp", "-c", "5179", "-it", "gpkg", "-ot", "i3dm", "-instance", instance, "--geoid", "EGM96").getRootCenter()[2];
         Assertions.assertTrue(geoid - ellipsoid > 15.0, "geoid not applied to instances: " + ellipsoid + " -> " + geoid);
     }
+
+    @Test
+    void geoidRaisesPointCloud() {
+        double ellipsoid = run("las-ellipsoid", "P00-hwangyonggak-las", "-c", "32652").getRootCenter()[2];
+        double geoid = run("las-egm96", "P00-hwangyonggak-las", "-c", "32652", "--geoid", "EGM96").getRootCenter()[2];
+        // EGM96 undulation in southern Korea is about +25 m
+        Assertions.assertEquals(25.0, geoid - ellipsoid, 5.0, "geoid height difference");
+    }
 }

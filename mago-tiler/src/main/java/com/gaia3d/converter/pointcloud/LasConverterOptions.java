@@ -1,15 +1,14 @@
 package com.gaia3d.converter.pointcloud;
 
+import com.gaia3d.terrain.HeightReference;
 import com.gaia3d.util.GlobeUtils;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.Setter;
-import org.geotools.coverage.grid.GridCoverage2D;
 import org.joml.Vector3d;
 import org.locationtech.proj4j.CoordinateReferenceSystem;
 
 import java.nio.file.Path;
-import java.util.List;
 
 @Getter
 @Setter
@@ -30,6 +29,6 @@ public class LasConverterOptions {
     private Path tempDirectory;
     @Builder.Default
     private Vector3d translation = new Vector3d(0.0, 0.0, 0.0);
-    private List<GridCoverage2D> geoTiffs;
-    private List<GridCoverage2D> geoidTiffs;
+    @Builder.Default
+    private HeightReference heightReference = HeightReference.none();
 }

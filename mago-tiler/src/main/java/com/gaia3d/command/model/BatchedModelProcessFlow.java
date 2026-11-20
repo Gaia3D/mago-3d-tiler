@@ -25,14 +25,9 @@ import com.gaia3d.process.preprocess.*;
 import com.gaia3d.process.tileprocess.Pipeline;
 import com.gaia3d.process.tileprocess.TilingProcess;
 import com.gaia3d.process.tileprocess.tile.Batched3DModelTiler;
-import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
-import com.gaia3d.terrain.QuantizedMeshTerrainHeightProvider;
 import com.gaia3d.terrain.HeightReference;
-import com.gaia3d.terrain.TerrainHeightProvider;
 import lombok.extern.slf4j.Slf4j;
-import org.geotools.coverage.grid.GridCoverage2D;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,21 +49,7 @@ public class BatchedModelProcessFlow implements ProcessFlow {
         ExtrusionTempGenerator tempGenerator = new ExtrusionTempGenerator(converter);
         BatchedFileLoader fileLoader = new BatchedFileLoader(converter, kmlReader, tempGenerator);
 
-        TerrainHeightProvider terrainHeightProvider = TerrainHeightProvider.empty();
-        if (globalOptions.getTerrainPath() != null) {
-            File terrainPath = new File(globalOptions.getTerrainPath());
-            if (terrainPath.isFile() && terrainPath.getName().equalsIgnoreCase("layer.json")) {
-                terrainHeightProvider = new QuantizedMeshTerrainHeightProvider(terrainPath.toPath());
-            } else {
-                List<GridCoverage2D> geoTiffs = fileLoader.loadGridCoverages(terrainPath, new ArrayList<>());
-                terrainHeightProvider = new GeoTiffTerrainHeightProvider(geoTiffs);
-            }
-        }
-        List<GridCoverage2D> geoidTiffs = new ArrayList<>();
-        if (globalOptions.getGeoidPath() != null) {
-            File geoidPath = new File(globalOptions.getGeoidPath());
-            geoidTiffs = fileLoader.loadGridCoverages(geoidPath, geoidTiffs);
-        }
+        HeightReference heightReference = HeightReference.load(globalOptions, fileLoader);
 
         /* Pre-process */
         List<PreProcess> preProcessors = new ArrayList<>();
@@ -80,7 +61,7 @@ public class BatchedModelProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaTransformBaker());
 
         preProcessors.add(new GaiaCoordinateExtractor());
-        preProcessors.add(new GaiaTranslator(new HeightReference(terrainHeightProvider, geoidTiffs)));
+        preProcessors.add(new GaiaTranslator(heightReference));
         preProcessors.add(new GaiaTexCoordCorrection());
         preProcessors.add(new GaiaTransformBaker());
 
