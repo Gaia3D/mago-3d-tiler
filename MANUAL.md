@@ -470,10 +470,11 @@ java -jar mago-3d-tiler.jar --input "/input_path/las" --inputType "las" --output
 ## Special Conversion Cases
 
 ### Up-Axis Swap Example
-mago3dTiler converts mesh z-up axis data to y-up axis. If your original data is y-up axis, you will need to add the `--rotateXAxis <degree>` option to avoid converting it.
+mago3dTiler treats mesh data as z-up. If your original data is y-up (e.g. OBJ or 3DS exported from a y-up tool), add `--rotateXAxis 90` to stand it up.
 ```
-java -jar mago-3d-tiler.jar --input "/input_path/y-up-fbx" --inputType "fbx" --output "/output_path/y-up-fbx" --rotateXAxis "90"
+java -jar mago-3d-tiler.jar --input "/input_path/y-up-obj" --inputType "obj" --output "/output_path/y-up-obj" --rotateXAxis "90"
 ```
+FBX files declare their up axis (`UpAxis` in GlobalSettings), and since 1.18.0 it is applied automatically, so y-up FBX needs no option. `--rotateXAxis` on FBX now rotates on top of that; remove `--rotateXAxis 90` from older FBX commands. FBX units (`UnitScaleFactor`) are not applied.
 
 ### Translating Data to Origin
 When converting data that is not located at the origin, you can use the `--xOffset`, `--yOffset`, and `--zOffset` options to translate it to the origin.

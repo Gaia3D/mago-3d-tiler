@@ -128,7 +128,8 @@ public class GaiaZUpTransformer implements PreProcess {
         }
 
         FormatType formatType = FormatType.fromExtension(fileName.substring(extensionSeparator + 1));
-        return formatType == FormatType.GLB || formatType == FormatType.GLTF;
+        // FBX: the converter already turned the file's declared UpAxis into Z-up
+        return formatType == FormatType.GLB || formatType == FormatType.GLTF || formatType == FormatType.FBX;
     }
 
     private Matrix3d createNormalMatrix3d(GaiaScene scene) {

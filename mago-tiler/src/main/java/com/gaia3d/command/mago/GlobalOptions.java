@@ -456,6 +456,9 @@ public class GlobalOptions {
                 isRefineAdd = true;
             }
         }
+        if (inputFormat == FormatType.FBX && rotateXAxis != 0) {
+            log.warn("[WARN] FBX files are turned Z-up from their own UpAxis; '--rotateXAxis {}' rotates them further.", rotateXAxis);
+        }
         instance.setRotateX(rotateXAxis);
         instance.setRefineAdd(isRefineAdd);
         instance.setGlb(command.hasOption(ProcessOptions.DEBUG_GLB.getLongName()));
