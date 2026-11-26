@@ -10,12 +10,12 @@ import lombok.extern.slf4j.Slf4j;
 @AllArgsConstructor
 public class GaiaTransformBaker implements PreProcess {
 
-    private final GaiaBaker backer = new GaiaBaker();
+    private final GaiaBaker baker = new GaiaBaker();
 
     @Override
     public TileInfo run(TileInfo tileInfo) {
         GaiaScene scene = tileInfo.getScene();
-        backer.apply(scene);
+        baker.apply(scene);
         tileInfo.updateSceneInfo();
         return tileInfo;
     }

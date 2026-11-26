@@ -130,11 +130,4 @@ public class InstancedProcessFlow implements ProcessFlow {
     public String getModelName() {
         return MODEL_NAME;
     }
-
-    private boolean getYUpAxis(FormatType formatType, boolean isYUpAxis) {
-        if (formatType == FormatType.CITYGML || formatType == FormatType.SHP || formatType == FormatType.GEOJSON || formatType == FormatType.GEO_PACKAGE) {
-            isYUpAxis = true;
-        }
-        return isYUpAxis;
-    }
 }

@@ -28,7 +28,6 @@ import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.PhotogrammetryBatcher;
 import com.gaia3d.process.tileprocess.Tiler;
-import com.gaia3d.process.tileprocess.multithread.CutAndScissorMT;
 import com.gaia3d.process.tileprocess.multithread.CutAndScissorMTV2;
 import com.gaia3d.process.tileprocess.tile.tileset.Tileset;
 import com.gaia3d.process.tileprocess.tile.tileset.TilesetV2;
@@ -374,12 +373,6 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
             }
 
             String netSetFolderPathString = netTempPathString + File.separator + "netSet_nodeDepth_" + nodeDepth + "_" + i;
-            Path netSetFolderPath = Paths.get(netSetFolderPathString);
-            // create dirs if not exists
-            File netSetFile = netSetFolderPath.toFile();
-            if (!netSetFile.exists() && netTempFile.mkdirs()) {
-                log.debug("info : netSet folder created.");
-            }
             String netSetImagesFolderPathString = netSetFolderPathString + File.separator + "images";
             Path netSetImagesFolderPath = Paths.get(netSetImagesFolderPathString);
             // create dirs if not exists
@@ -393,7 +386,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
             String imagePath = "netScene_" + nodeDepth + "_" + i + "_color" + "." + imageExtension;
             try {
                 File file = new File(netSetImagesFolderPathString + File.separator + imagePath);
-                log.info("[Write Image] : {}", file.getAbsoluteFile());
+                log.debug("[Write Image] : {}", file.getAbsoluteFile());
                 ImageIO.write(bufferedImageColor, "png", file);
             } catch (Exception e) {
                 log.error("[ERROR] : ", e);
@@ -401,7 +394,6 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
 
             // Regular-net-mesh.************************************************************
             float[][] depthValuesRaw = magoFbo.getDepthGridFlippedY();
-            System.out.println("Verifying depth grid RAW...");
             int numCols = 150;
             int numRows = 150;
             float[][] depthValues = MagoDepthGridScaler.resizeDepthNearestVerified(
@@ -421,7 +413,6 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
                     false
             );
 
-            System.out.println("Verifying depth grid...");
 
             HalfEdgeScene halfEdgeScene = HalfEdgeUtils.getHalfEdgeSceneRectangularNet(numCols, numRows, depthValues, nodeBBoxLC, makeVerticalSkirt);
             if (halfEdgeScene == null) {

@@ -33,7 +33,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 public class Instanced3DModel implements ContentModel {
@@ -78,11 +77,11 @@ public class Instanced3DModel implements ContentModel {
         Vector3d centerWorldCoordinate = GlobeUtils.geographicToCartesianWgs84(center);
         Matrix4d transformMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(centerWorldCoordinate);
 
-        AtomicInteger positionIndex = new AtomicInteger();
-        AtomicInteger normalUpIndex = new AtomicInteger();
-        AtomicInteger normalRightIndex = new AtomicInteger();
-        AtomicInteger scaleIndex = new AtomicInteger();
-        AtomicInteger batchIdIndex = new AtomicInteger();
+        int positionIndex = 0;
+        int normalUpIndex = 0;
+        int normalRightIndex = 0;
+        int scaleIndex = 0;
+        int batchIdIndex = 0;
         for (TileInfo tileInfo : tileInfos) {
             //y-up
             Vector3d normalUp = new Vector3d(0, 1, 0);
@@ -109,21 +108,21 @@ public class Instanced3DModel implements ContentModel {
             // scale
             double scale = tileTransformInfo.getScaleZ();
 
-            positions[positionIndex.getAndIncrement()] = (float) localPositionYUp.x;
-            positions[positionIndex.getAndIncrement()] = (float) localPositionYUp.y;
-            positions[positionIndex.getAndIncrement()] = (float) localPositionYUp.z;
+            positions[positionIndex++] = (float) localPositionYUp.x;
+            positions[positionIndex++] = (float) localPositionYUp.y;
+            positions[positionIndex++] = (float) localPositionYUp.z;
 
-            normalUps[normalUpIndex.getAndIncrement()] = (float) normalUp.x;
-            normalUps[normalUpIndex.getAndIncrement()] = (float) normalUp.y;
-            normalUps[normalUpIndex.getAndIncrement()] = (float) normalUp.z;
+            normalUps[normalUpIndex++] = (float) normalUp.x;
+            normalUps[normalUpIndex++] = (float) normalUp.y;
+            normalUps[normalUpIndex++] = (float) normalUp.z;
 
-            normalRights[normalRightIndex.getAndIncrement()] = (float) normalRight.x;
-            normalRights[normalRightIndex.getAndIncrement()] = (float) normalRight.y;
-            normalRights[normalRightIndex.getAndIncrement()] = (float) normalRight.z;
+            normalRights[normalRightIndex++] = (float) normalRight.x;
+            normalRights[normalRightIndex++] = (float) normalRight.y;
+            normalRights[normalRightIndex++] = (float) normalRight.z;
 
-            scales[scaleIndex.getAndIncrement()] = (float) scale;
+            scales[scaleIndex++] = (float) scale;
 
-            batchId[batchIdIndex.get()] = (short) batchIdIndex.getAndIncrement();
+            batchId[batchIdIndex] = (short) batchIdIndex++;
         }
 
         Instanced3DModelBinary instanced3DModelBinary = new Instanced3DModelBinary();
@@ -169,30 +168,30 @@ public class Instanced3DModel implements ContentModel {
         int lod = contentInfo.getLod().getLevel();
 
         GaiaBatchTableMap<String, List<String>> batchTableMap = new GaiaBatchTableMap<>();
-        AtomicInteger finalBatchIdIndex = new AtomicInteger();
-        tileInfos.forEach((tileInfo) -> {
+        int batchTableIndex = 0;
+        for (TileInfo tileInfo : tileInfos) {
             GaiaAttribute attribute = tileInfo.getScene().getAttribute();
             Map<String, String> attributes = tileInfo.getTileTransformInfo().getProperties();
 
-            String UUID = attribute.getIdentifier().toString();
-            String FileName = attribute.getFileName();
-            String NodeName = attribute.getNodeName();
+            String uuid = attribute.getIdentifier().toString();
+            String fileName = attribute.getFileName();
+            String nodeName = attribute.getNodeName();
 
-            UUID = StringUtils.convertUTF8(UUID);
-            FileName = StringUtils.convertUTF8(FileName);
-            NodeName = StringUtils.convertUTF8(NodeName);
+            uuid = StringUtils.convertUTF8(uuid);
+            fileName = StringUtils.convertUTF8(fileName);
+            nodeName = StringUtils.convertUTF8(nodeName);
 
             batchTableMap.computeIfAbsent("UUID", k -> new ArrayList<>());
-            batchTableMap.get("UUID").add(UUID);
+            batchTableMap.get("UUID").add(uuid);
 
             batchTableMap.computeIfAbsent("FileName", k -> new ArrayList<>());
-            batchTableMap.get("FileName").add(FileName);
+            batchTableMap.get("FileName").add(fileName);
 
             batchTableMap.computeIfAbsent("NodeName", k -> new ArrayList<>());
-            batchTableMap.get("NodeName").add(NodeName);
+            batchTableMap.get("NodeName").add(nodeName);
 
             batchTableMap.computeIfAbsent("BatchId", k -> new ArrayList<>());
-            batchTableMap.get("BatchId").add(String.valueOf(batchId[finalBatchIdIndex.getAndIncrement()]));
+            batchTableMap.get("BatchId").add(String.valueOf(batchId[batchTableIndex++]));
 
             batchTableMap.computeIfAbsent("LOD", k -> new ArrayList<>());
             batchTableMap.get("LOD").add(String.valueOf(lod));
@@ -202,7 +201,7 @@ public class Instanced3DModel implements ContentModel {
                 attributes.forEach((key, value) -> utf8Attributes.put(key, StringUtils.convertUTF8(value)));
                 GaiaBatchTableMap.addAttributes(batchTableMap, utf8Attributes);
             }
-        });
+        }
         GaiaBatchTableMap.fillRows(batchTableMap);
 
         ObjectMapper objectMapper = new ObjectMapper();

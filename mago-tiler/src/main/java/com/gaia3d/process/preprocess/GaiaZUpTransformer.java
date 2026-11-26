@@ -178,11 +178,4 @@ public class GaiaZUpTransformer implements PreProcess {
 
         return clampedMatrix;
     }
-
-    public void printMatrix(Matrix3d matrix) {
-        log.info("Matrix:");
-        log.info("{} {} {}", matrix.m00(), matrix.m01(), matrix.m02());
-        log.info("{} {} {}", matrix.m10(), matrix.m11(), matrix.m12());
-        log.info("{} {} {}", matrix.m20(), matrix.m21(), matrix.m22());
-    }
 }

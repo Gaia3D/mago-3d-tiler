@@ -652,10 +652,9 @@ public class Node {
     @JsonIgnore
     public Vector3d getCartographicCenterDeg() {
         Vector3d centerRad = getCartographicCenterRad();
-        double RAD_TO_DEG = 180.0 / Math.PI;
-        centerRad.x *= RAD_TO_DEG;
-        centerRad.y *= RAD_TO_DEG;
-        centerRad.z *= RAD_TO_DEG;
+        centerRad.x = Math.toDegrees(centerRad.x);
+        centerRad.y = Math.toDegrees(centerRad.y);
+        centerRad.z = Math.toDegrees(centerRad.z);
 
         return centerRad;
     }
@@ -707,8 +706,8 @@ public class Node {
         double maxAlt = region[5];
 
         Vector3d centerCartographicRad = new Vector3d((minLonDeg + maxLonDeg) / 2.0, (minLatDeg + maxLatDeg) / 2.0, (minAlt + maxAlt) / 2.0);
-        Vector3d certerCartesianWgs84 = GlobeUtils.geographicToCartesianWgs84(centerCartographicRad);
-        Matrix4d tMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(certerCartesianWgs84);
+        Vector3d centerCartesianWgs84 = GlobeUtils.geographicToCartesianWgs84(centerCartographicRad);
+        Matrix4d tMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(centerCartesianWgs84);
 
         Vector3d leftDownBottom = new Vector3d(minLonDeg, minLatDeg, minAlt);
         Vector3d rightUpTop = new Vector3d(maxLonDeg, maxLatDeg, maxAlt);

@@ -24,16 +24,15 @@ import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
-import java.nio.file.Path;
 import java.util.*;
 import java.util.List;
 
 @Slf4j
 public class GaiaTextureCoordinator {
-    private final String ATLAS_IMAGE;
-    private final Color CLAMP_COLOR = new Color(255, 255, 0);
-    private final Color BACKGROUND_COLOR = new Color(10, 10, 10);
-    private final Color TRANSPARENT_COLOR = new Color(0, 0, 0, 0);
+    private final String atlasName;
+    private static final Color CLAMP_COLOR = new Color(255, 255, 0);
+    private static final Color BACKGROUND_COLOR = new Color(10, 10, 10);
+    private static final Color TRANSPARENT_COLOR = new Color(0, 0, 0, 0);
     private static final int CROP_PADDING = 4; // source texels kept around the used UV region
 
     private final List<GaiaMaterial> materials;
@@ -49,7 +48,7 @@ public class GaiaTextureCoordinator {
     }
 
     public GaiaTextureCoordinator(String name, List<GaiaMaterial> materials, List<GaiaBufferDataSet> bufferDataSets, Map<GaiaMaterial, GaiaBatchImage> plannedImages) {
-        this.ATLAS_IMAGE = name;
+        this.atlasName = name;
         this.materials = materials;
         this.bufferDataSets = bufferDataSets;
         this.plannedImages = plannedImages;
@@ -129,7 +128,7 @@ public class GaiaTextureCoordinator {
             heights = scaleSizes(sourceHeights, sourceScale);
             packed = GaiaAtlasPacker.pack(widths, heights);
         }
-        log.debug("Packed atlas {}: {} images, {}x{}, source scale {}, sources {}x{}", ATLAS_IMAGE, splitImages.size(), packed.width(), packed.height(),
+        log.debug("Packed atlas {}: {} images, {}x{}, source scale {}, sources {}x{}", atlasName, splitImages.size(), packed.width(), packed.height(),
                 sourceScale, Arrays.toString(sourceWidths), Arrays.toString(sourceHeights));
         for (int i = 0; i < splitImages.size(); i++) {
             GaiaBatchImage splitImage = splitImages.get(i);
@@ -211,9 +210,9 @@ public class GaiaTextureCoordinator {
             texture.setHeight(maxHeight);
 
             if (existPngTextures) {
-                texture.setPath(ATLAS_IMAGE + ".png");
+                texture.setPath(atlasName + ".png");
             } else {
-                texture.setPath(ATLAS_IMAGE + ".jpg");
+                texture.setPath(atlasName + ".jpg");
             }
 
             List<GaiaBufferDataSet> materialBufferDataSets = bufferDataSets.stream().filter((bufferDataSet) -> bufferDataSet.getMaterialId() == target.getMaterialId()).toList();
@@ -265,11 +264,6 @@ public class GaiaTextureCoordinator {
 
         /* Only Photogrammetry Mode */
         if (isPhotorealistic) {
-            /* debug */
-            if (globalOptions.isDebug()) {
-                writeAtlasImageForTest(existPngTextures, lod, "-before");
-            }
-
             // limit the max image size to 4096
             int lodLevel = lod.getLevel();
             int imageWidth = this.atlasImage.getWidth();
@@ -323,7 +317,7 @@ public class GaiaTextureCoordinator {
             boolean sizeChanged = (atlasImage.getWidth() != imageWidth) || (atlasImage.getHeight() != imageHeight);
             if (sizeChanged) {
                 log.debug("=== Batching textures is done ===");
-                log.debug(" - atlasImage name : {}", (ATLAS_IMAGE + "_L" + lod.getLevel()));
+                log.debug(" - atlasImage name : {}", (atlasName + "_L" + lod.getLevel()));
                 log.debug(" - splitImages count : {}", splitImages.size());
                 log.debug(" - originalWidth : {}", this.atlasImage.getWidth());
                 log.debug(" - originalHeight : {}", this.atlasImage.getHeight());
@@ -334,23 +328,12 @@ public class GaiaTextureCoordinator {
                 log.debug(" - lodLevel : {}", lodLevel);
                 log.debug("==================================");
                 this.atlasImage = ImageResizer.resizeMultiStepSmart(this.atlasImage, imageWidth, imageHeight);
-//                if (lodLevel == 0) {
-//                    this.atlasImage = imageResizer.resizeImageGraphic2D(this.atlasImage, imageWidth, imageHeight, true);
-//                } else {
-//                    //this.atlasImage = imageResizer.resizeMultiStepSmart(this.atlasImage, imageWidth, imageHeight);
-//                    this.atlasImage = imageResizer.resizeImageGraphic2D(this.atlasImage, imageWidth, imageHeight, true);
-//                }
             }
         } else {
             limitAtlasSize(atlasMaxSize);
         }
 
         updateAtlasTextureMetadata(maxWidth, maxHeight);
-
-        /* debug */
-        if (globalOptions.isDebug()) {
-            writeAtlasImageForTest(existPngTextures, lod, "-after");
-        }
 
         return this.atlasImage;
     }
@@ -691,41 +674,6 @@ public class GaiaTextureCoordinator {
             texture.setBufferedImage(this.atlasImage);
             texture.setWidth(width);
             texture.setHeight(height);
-        }
-    }
-
-    private void writeAtlasImageForTest(boolean existPngTextures, LevelOfDetail lod, String suffix) {
-        String extension = "jpg";
-        if (existPngTextures) {
-            extension = "png";
-        }
-        String imageName = ATLAS_IMAGE + "_Lod_" + lod.getLevel() + "_" + (int) (Math.random() * 100000) + suffix;
-        writeBatchedImage(imageName, extension);
-    }
-
-    private void writeBatchedImage(String imageName, String imageExtension) {
-        File tempPath = new File(globalOptions.getTempPath(), "atlas");
-        if (!tempPath.exists()) {
-            if (!tempPath.mkdirs()) {
-                log.error("[ERROR] Failed to create directory");
-            }
-        }
-
-        Path outputPath = tempPath.toPath();
-        Path output = tempPath.toPath().resolve(imageName + "." + imageExtension);
-        if (!outputPath.toFile().exists()) {
-            if (!outputPath.toFile().mkdir()) {
-                log.error("[ERROR] Failed to create directory");
-            }
-        }
-        if (this.atlasImage != null) {
-            try {
-                File outputImage = output.toFile();
-                log.info("[Write Image IO] : {}", outputImage.getAbsolutePath());
-                ImageIO.write(this.atlasImage, imageExtension, outputImage);
-            } catch (IOException e) {
-                log.error("[ERROR] :", e);
-            }
         }
     }
 

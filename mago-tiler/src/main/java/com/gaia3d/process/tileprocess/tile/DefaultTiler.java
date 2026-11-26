@@ -8,7 +8,6 @@ import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.tile.tileset.Tileset;
-import com.gaia3d.process.tileprocess.tile.tileset.asset.AssetV1;
 import com.gaia3d.process.tileprocess.tile.tileset.node.Node;
 import com.gaia3d.util.GlobeUtils;
 import lombok.extern.slf4j.Slf4j;
@@ -88,11 +87,6 @@ public abstract class DefaultTiler {
         Vector3d center = cartographicBoundingBox.getCenter();
         double[] cartesian = GlobeUtils.geographicToCartesianWgs84(center.x, center.y, center.z);
         return GlobeUtils.transformMatrixAtCartesianPointWgs84(cartesian[0], cartesian[1], cartesian[2]);
-    }
-
-    protected AssetV1 createAsset() {
-        AssetV1 asset = new AssetV1();
-        return asset;
     }
 
     protected Node createRoot() {

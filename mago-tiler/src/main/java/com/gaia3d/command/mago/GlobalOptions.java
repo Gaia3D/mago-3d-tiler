@@ -50,8 +50,6 @@ public class GlobalOptions {
     /* 0.2 System Info */
     private long availableProcessors = Runtime.getRuntime().availableProcessors();
     private long maxHeapMemory = Runtime.getRuntime().maxMemory();
-    private long startTime = System.currentTimeMillis();
-    private long endTime = 0;
 
     /* 1.1 Required Path Options */
     private String inputPath;
@@ -65,7 +63,6 @@ public class GlobalOptions {
 
     /* 2.1 Format Options */
     private FormatType inputFormat;
-    private boolean isAutoDetectInputFormat = false;
     private FormatType outputFormat;
     /* 2.2 Coordinate Reference System Options */
     private boolean forceCrs = false;
@@ -178,8 +175,8 @@ public class GlobalOptions {
         instance.setLeaveTemp(command.hasOption(ProcessOptions.LEAVE_TEMP.getLongName()));
         if (command.hasOption(ProcessOptions.TEMP_PATH.getLongName())) {
             String tempPath = command.getOptionValue(ProcessOptions.TEMP_PATH.getLongName());
-            String sufix = java.util.UUID.randomUUID().toString();
-            File tempFullPath = new File(tempPath, sufix);
+            String suffix = java.util.UUID.randomUUID().toString();
+            File tempFullPath = new File(tempPath, suffix);
             OptionsCorrector.checkExistOutput(tempFullPath);
             instance.setTempPath(tempFullPath.getAbsolutePath());
         } else {

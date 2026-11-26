@@ -39,8 +39,8 @@ import java.util.UUID;
 @Slf4j
 @RequiredArgsConstructor
 public class PointCloudTiler extends DefaultTiler implements Tiler {
-    private final int MAXIMUM_DEPTH = 20;
-    private final float POINT_EXPANSION_FACTOR = 3.0f;
+    private static final int MAXIMUM_DEPTH = 20;
+    private static final float POINT_EXPANSION_FACTOR = 3.0f;
     private GaiaBoundingBox globalFitBoundingBox = null;
     private List<ImplicitSubtreeArtifact> implicitSubtreeArtifacts = Collections.emptyList();
 
@@ -372,7 +372,7 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
 
             log.info("[Tile][{}/{}] original Point Count : {}", (index + 1), maximumIndex, pointCloud.getPointCount());
             pointCloud.setCode((index++) + "");
-            long chunkSize = pointCloud.CHUNK_SIZE;
+            long chunkSize = GaiaPointCloud.CHUNK_SIZE;
             long chunkPointCount = chunkSize / GaiaLasPoint.BYTES_SIZE;
             int chunkCount = pointCloud.getChunkCount(chunkSize);
             log.info("[Tile][{}/{}] Chunk Size : {} bytes, Chunk Capacity : {}, Chunk Total Count : {}", index, maximumIndex, chunkSize, chunkPointCount, chunkCount);
@@ -406,29 +406,6 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
             log.info("[Tile][{}/{}] completed.", index, maximumIndex);
             pointCloud.clearPoints();
             pointCloud.removeMinimizedFile();
-        }
-    }
-
-    private void printDebugAllNodeCount(GaiaPointCloud pointCloud, String prefix, int depth) {
-        if (pointCloud == null) {
-            log.info("[Debug][{}] Total Processed Node Count: 0", depth);
-            return;
-        }
-
-        long rootAllPointCount = pointCloud.getAllPointCount();
-        int maximumDepth = pointCloud.getMaxDepth();
-        int nodeCount = pointCloud.getNodeCount();
-        String indent = "-".repeat(depth);
-        String childPrefix = prefix + pointCloud.getCode();
-        log.info("[Debug][{}] {} Created All Point Count : {}, Max Depth : {}, Node Count : {}, Self Points : {}", childPrefix, indent, rootAllPointCount, maximumDepth, nodeCount, pointCloud.getPointCount());
-
-        long totalChildPoints = 0;
-        for (GaiaPointCloud child : pointCloud.getChildren()) {
-            printDebugAllNodeCount(child, childPrefix, depth + 1);
-            totalChildPoints += child.getAllPointCount();
-        }
-        if (totalChildPoints != pointCloud.getAllPointCount() - pointCloud.getPointCount()) {
-            log.error("[Debug][{}] {} Point Count Mismatch: Parent All Point Count: {}, Sum of Child All Point Counts: {}", childPrefix, indent, pointCloud.getAllPointCount(), totalChildPoints);
         }
     }
 
@@ -658,13 +635,6 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
         return childNode;
     }
 
-    /*private GaiaBoundingBox calcRealFitBoundingBox(GaiaPointCloud pointCloud) {
-        GaiaBoundingBox fitBoundingBox = new GaiaBoundingBox();
-        pointCloud.getLasPoints().forEach(point -> {
-            fitBoundingBox.addPoint(point.getPosition());
-        });
-        return fitBoundingBox;
-    }*/
 
     private double calcDimensionRatio(GaiaBoundingBox fitBoundingBox, GaiaBoundingBox cubeBoundingBox) {
         Vector3d fitVolumeSize = fitBoundingBox.getSize();

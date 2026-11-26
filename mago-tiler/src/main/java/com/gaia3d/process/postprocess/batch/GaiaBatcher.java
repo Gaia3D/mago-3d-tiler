@@ -26,13 +26,10 @@ import java.util.stream.Collectors;
 @Slf4j
 @NoArgsConstructor
 public class GaiaBatcher {
-    private final static int SHORT_LIMIT = 65535;
+    private static final int SHORT_LIMIT = 65535;
     private final GlobalOptions globalOptions = GlobalOptions.getInstance();
     private final List<GaiaBufferDataSet> batchedDataSets = new ArrayList<>();
     private final List<GaiaMaterial> batchedMaterials = new ArrayList<>();
-
-    private final List<String> textureList = new ArrayList<>();
-    private final Map<String, List<String>> duplicateTextureGroup = new HashMap<>();
 
     private void reassignMaterialsToGaiaBufferDataSetWithSameMaterial(List<GaiaBufferDataSet> dataSets, LevelOfDetail lod) {
         int datasetsCount = dataSets.size();
@@ -429,23 +426,6 @@ public class GaiaBatcher {
         if (materialId < 0) {
             throw new IllegalArgumentException("The materialId is negative.");
         }
-//        return materials.stream()
-//                .filter(m -> m.getId() == materialId)
-//                .findFirst()
-//                .orElseThrow(() -> {
-//                    String availableIds = materials.stream()
-//                            .map(m -> String.valueOf(m.getId()))
-//                            .collect(Collectors.joining(", "));
-//                    return new IllegalArgumentException(
-//                            "No material found with id=" + materialId +
-//                                    ". IDs available: [" + availableIds + "]");
-//                });
-        //***********************************************************************************
-//        GaiaMaterial resultMaterial = materials.stream()
-//                .filter((material) -> material.getId() == materialId)
-//                .findFirst().orElseThrow();
-//        return resultMaterial;
-        //***********************************************************************************
         Optional<GaiaMaterial> result = materials.stream()
                 .filter(m -> m.getId() == materialId)
                 .findFirst();
@@ -462,7 +442,7 @@ public class GaiaBatcher {
     }
 
     private List<GaiaBufferDataSet> batchDataSetsWithTheSameMaterial(List<GaiaBufferDataSet> dataSets, List<GaiaMaterial> filteredMaterials) {
-        List<GaiaBufferDataSet> filterdBufferDataList = new ArrayList<>();
+        List<GaiaBufferDataSet> filteredBufferDataList = new ArrayList<>();
         // make map : key = GaiaMaterial, value = array<GaiaBufferDataSet>.
         Map<GaiaMaterial, List<GaiaBufferDataSet>> dataSetsMap = new WeakHashMap<>();
         for (GaiaBufferDataSet dataSet : dataSets) {
@@ -476,10 +456,10 @@ public class GaiaBatcher {
             splitDataSets.forEach((splitDataSet) -> {
                 GaiaBufferDataSet batchedBufferData = batchVertices(splitDataSet, toColorBytes(material.getDiffuseColor()));
                 batchedBufferData.setMaterialId(material.getId());
-                filterdBufferDataList.add(batchedBufferData);
+                filteredBufferDataList.add(batchedBufferData);
             });
         });
-        return filterdBufferDataList;
+        return filteredBufferDataList;
     }
 
     void assignTexturelessMaterialsToDataSetsWithoutTexCoords(List<GaiaBufferDataSet> dataSets, List<GaiaMaterial> materials) {
