@@ -21,8 +21,8 @@ subprojects {
         implementation 'org.apache.logging.log4j:log4j-slf4j-impl:2.20.0'
 
         /* Jackson for JSON and XML processing */
-        implementation "com.fasterxml.jackson.core:jackson-core:2.15.2"
-        implementation "com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.15.2"
+        implementation "com.fasterxml.jackson.core:jackson-core:2.19.0"
+        implementation "com.fasterxml.jackson.dataformat:jackson-dataformat-xml:2.19.0"
 
         /* Math library */
         implementation "org.joml:joml:1.10.8"
@@ -50,10 +50,10 @@ subprojects {
 
         /* Apache commons */
         implementation 'commons-logging:commons-logging:1.2'
-        implementation 'commons-io:commons-io:2.11.0'
+        implementation 'commons-io:commons-io:2.19.0'
         implementation 'commons-cli:commons-cli:1.5.0'
         implementation 'commons-collections:commons-collections:3.2.2'
-        implementation 'org.apache.commons:commons-text:1.10.0'
+        implementation 'org.apache.commons:commons-text:1.13.0'
 
         /* Development libraries */
         testCompileOnly "org.projectlombok:lombok:1.18.48"

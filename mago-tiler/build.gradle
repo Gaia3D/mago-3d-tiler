@@ -10,7 +10,6 @@ dependencies {
     implementation "org.lwjgl:lwjgl"
     implementation "org.lwjgl:lwjgl-assimp"
     implementation "org.lwjgl:lwjgl-opengl"
-    implementation "org.lwjgl:lwjgl-glfw"
     implementation "org.lwjgl:lwjgl-stb"
     implementation "org.lwjgl:lwjgl-ktx"
 
@@ -29,7 +28,7 @@ dependencies {
 
     // LWJGL natives for every platform the jar and the Docker image (amd64, arm64) run on
     ["linux", "linux-arm64", "macos", "macos-arm64", "windows"].each { platform ->
-        ["lwjgl", "lwjgl-assimp", "lwjgl-opengl", "lwjgl-glfw", "lwjgl-stb", "lwjgl-ktx"].each { module ->
+        ["lwjgl", "lwjgl-assimp", "lwjgl-opengl", "lwjgl-stb", "lwjgl-ktx"].each { module ->
             runtimeOnly "org.lwjgl:$module::natives-$platform"
         }
     }
@@ -93,7 +92,7 @@ jar {
         attributes "Implementation-Title": "mago-3d-tiler"
         attributes "Implementation-Vendor": "Gaia3d, Inc."
         attributes "Implementation-Vendor-Id": "com.gaia3d"
-        attributes "Implementation-URL": "http://java.sun.com/products/java-media/jai/forDevelopers/jai-imageio/"
+        attributes "Implementation-URL": "https://github.com/Gaia3D/mago-3d-tiler"
     }
 }
 
@@ -144,7 +143,7 @@ shadowJar {
         attributes "Implementation-Title": "mago-3d-tiler"
         attributes "Implementation-Vendor": "Gaia3d, Inc."
         attributes "Implementation-Vendor-Id": "com.gaia3d"
-        attributes "Implementation-URL": "http://java.sun.com/products/java-media/jai/forDevelopers/jai-imageio/"
+        attributes "Implementation-URL": "https://github.com/Gaia3D/mago-3d-tiler"
     }
     from sourceSets.main.runtimeClasspath
     configurations = [project.configurations.runtimeClasspath]
