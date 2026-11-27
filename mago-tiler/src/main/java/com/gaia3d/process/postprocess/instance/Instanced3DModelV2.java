@@ -4,8 +4,14 @@ import com.gaia3d.basic.exchangable.GaiaSet;
 import com.gaia3d.basic.model.GaiaAttribute;
 import com.gaia3d.basic.model.GaiaScene;
 import com.gaia3d.basic.types.LevelOfDetail;
+import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.command.mago.GlobalOptions;
+import com.gaia3d.command.mago.MeshCompression;
+import com.gaia3d.command.mago.TextureCompression;
+import com.gaia3d.converter.gltf.DracoMeshCompressor;
 import com.gaia3d.converter.gltf.GltfWriterOptions;
+import com.gaia3d.converter.gltf.Ktx2TextureEncoder;
+import com.gaia3d.converter.gltf.SharedBufferExtractor;
 import com.gaia3d.converter.gltf.tiles.InstancedModelGltfWriter;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.postprocess.ContentModel;
@@ -21,7 +27,9 @@ import org.joml.Matrix4d;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -29,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 /**
  * 3D Tiles 1.1 Instanced Model
@@ -37,6 +46,12 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class Instanced3DModelV2 implements ContentModel {
     private static final String MAGIC = "glb";
     private final InstancedModelGltfWriter gltfWriter;
+    private final UnaryOperator<byte[]> meshCompressor;
+    /**
+     * Every tile of a LOD writes the same model, so its mesh and images go to one shared buffer file instead of
+     * being repeated in each tile's GLB.
+     */
+    private final SharedBufferExtractor sharedBufferExtractor;
     /**
      * The instance model batched once per LOD and shared by every tile of that LOD; each tile only writes its own
      * instance transforms.
@@ -53,7 +68,21 @@ public class Instanced3DModelV2 implements ContentModel {
         if (globalOptions.isUseQuantization()) {
             gltfOptions.setUseQuantization(true);
         }
+        if (globalOptions.isUnlit()) {
+            gltfOptions.setUnlit(true);
+        }
+        if (globalOptions.getTextureCompression() == TextureCompression.KTX2) {
+            gltfOptions.setKtx2Encoder(new Ktx2TextureEncoder(GlobalConstants.DEFAULT_KTX2_ETC1S_QUALITY, GlobalConstants.DEFAULT_KTX2_ETC1S_COMPRESSION_LEVEL,
+                    Runtime.getRuntime().availableProcessors() / Math.max(1, globalOptions.getMultiThreadCount())));
+        }
+        if (globalOptions.getMeshCompression() == MeshCompression.DRACO) {
+            this.meshCompressor = new DracoMeshCompressor(GlobalConstants.DEFAULT_DRACO_POSITION_BITS,
+                    GlobalConstants.DEFAULT_DRACO_TEXCOORD_BITS, GlobalConstants.DEFAULT_DRACO_COLOR_BITS);
+        } else {
+            this.meshCompressor = null;
+        }
         this.gltfWriter = new InstancedModelGltfWriter(gltfOptions);
+        this.sharedBufferExtractor = new SharedBufferExtractor(Path.of(globalOptions.getOutputPath(), "data"), "instance");
     }
 
     @Override
@@ -206,7 +235,14 @@ public class Instanced3DModelV2 implements ContentModel {
             LevelOfDetail lod = contentInfo.getLod();
             GaiaSet batchedModel = batchedModels.computeIfAbsent(lod.getLevel(), level -> batchModel(tileInfo.getScene(), lod));
             GaiaScene resultGaiaScene = new GaiaScene(batchedModel);
-            gltfWriter.writeGlb(resultGaiaScene, file, featureTable, batchTableMap);
+            ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+            gltfWriter.writeGlb(resultGaiaScene, byteArrayOutputStream, featureTable, batchTableMap);
+            byte[] glb = byteArrayOutputStream.toByteArray();
+            if (meshCompressor != null) {
+                // the instancing accessors of EXT_mesh_gpu_instancing are left as they are, only the mesh is compressed
+                glb = meshCompressor.apply(glb);
+            }
+            Files.write(file.toPath(), sharedBufferExtractor.extract(glb, file.toPath()));
         } catch (Exception e) {
             log.error("[ERROR] :", e);
             throw new RuntimeException(e);
