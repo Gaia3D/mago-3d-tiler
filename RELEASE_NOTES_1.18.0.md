@@ -64,6 +64,11 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed a singular quantization matrix for a single position.
 - Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.
 - Fixed photogrammetry `reMeshTemp` being written under the output path instead of `--temp` (#109).
+- Fixed textures and models found only on Windows (#131):
+  - texture paths written with `\` or in another case are resolved on Linux
+  - temp textures are read back by the name of the copied image
+  - a missing texture leaves the model untextured instead of dropping it
+  - KML hrefs are resolved case-insensitively against the KML file
 
 ## [Dependencies]
 
