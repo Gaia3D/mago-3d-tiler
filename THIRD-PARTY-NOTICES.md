@@ -53,6 +53,7 @@ under `META-INF/third-party/lwjgl/`.
 | Open Asset Import Library (assimp) — Copyright (c) 2006-2016, assimp team | BSD 3-Clause | `assimp_license.txt` |
 | Draco (bundled with the assimp natives) — Copyright Google LLC | Apache License 2.0 | `draco_license.txt` |
 | KTX-Software — Copyright (c) The Khronos Group Inc., including Basis Universal (Binomial LLC, Apache License 2.0), astc-encoder (Arm Limited, Apache License 2.0) and Zstandard (Meta Platforms, Inc., BSD 3-Clause) | Apache License 2.0 | `ktx_license.txt` |
+| ETC texture decoder (`etcdec.cxx`, compiled into libktx) — Copyright Telefonaktiebolaget LM Ericsson | Ericsson Texture Compression Codec Software License Agreement (not open source: use limited to compression/decompression under the OpenGL, OpenGL ES and WebGL specifications, binary redistribution permitted, not for mission-critical systems) | `etcdec_license.txt` |
 | OpenGL registry — Copyright (c) The Khronos Group Inc. | MIT-style | `khronos_license.txt` |
 | stb — Sean Barrett | MIT or Public Domain | `stb_license.txt` |
 | libffi — Copyright (c) Anthony Green, Red Hat, Inc. and others | MIT | `libffi_license.txt` |
