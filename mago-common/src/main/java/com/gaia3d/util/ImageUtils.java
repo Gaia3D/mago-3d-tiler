@@ -16,6 +16,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.file.Files;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Iterator;
 import java.util.Locale;
@@ -125,8 +126,20 @@ public class ImageUtils {
         return null;
     }
 
+    /**
+     * The file a texture path refers to, as case-sensitive file systems need it: the path is matched case-insensitively
+     * with either separator ('\' as written on Windows), and a path that does not resolve (another machine's absolute
+     * path, a moved folder) falls back to its file name in the parent folder. Null when there is no such file.
+     */
     public static File getChildFile(File parent, String path) {
-        File file = resolveCaseInsensitive(parent, new File(path));
+        if (path == null || path.isEmpty()) {
+            return null;
+        }
+        File file = resolveCaseInsensitive(parent, new File(FilenameUtils.separatorsToSystem(path)));
+        if (file == null || !file.isFile()) {
+            String fileName = FilenameUtils.getName(path);
+            file = fileName.isEmpty() ? null : resolveCaseInsensitive(parent, new File(fileName));
+        }
         return file != null && file.isFile() ? file : null;
     }
 
@@ -165,42 +178,25 @@ public class ImageUtils {
         return null;
     }
 
+    /**
+     * The file a texture path refers to, resolved like {@link #getChildFile(File, String)}.
+     *
+     * @throws FileNotFoundException when there is no such file
+     */
     public static File correctPath(File parent, File file) throws FileNotFoundException {
-        // Check if the file exists
-        if (file.exists() && file.isFile()) {
-            return file;
+        File result = getChildFile(parent, file.getPath());
+        if (result == null) {
+            throw new FileNotFoundException("File not found : " + (file.isAbsolute() || parent == null ? file : new File(parent, file.getPath())).getAbsolutePath());
         }
-
-        // Original Path
-        File input = file;
-        File result = correctFile(file);
-        if (result != null && result.exists() && result.isFile()) {
+        if (!result.getPath().equals(file.getPath())) {
             log.debug("Original Path: {}", file.getPath());
             log.debug("Corrected Path: {}", result.getPath());
-            return result;
         }
-
-        input = new File(parent, file.getPath());
-        result = resolveCaseInsensitive(parent, file);
-        if (result != null && result.exists() && result.isFile()) {
-            log.debug("Original Path: {}", file.getPath());
-            log.debug("Corrected Path: {}", result.getPath());
-            return result;
-        }
-
-        input = new File(parent, file.getName());
-        result = correctFile(input);
-        if (result != null && result.exists() && result.isFile()) {
-            log.debug("Original Path: {}", file.getPath());
-            log.debug("Corrected Path: {}", result.getPath());
-            return result;
-        }
-
-        throw new FileNotFoundException("File not found : " + file.getAbsolutePath());
+        return result;
     }
 
     private static File resolveCaseInsensitive(File parent, File file) {
-        File input = file.isAbsolute() ? file : new File(parent, file.getPath());
+        File input = file.isAbsolute() || parent == null ? file : new File(parent, file.getPath());
         if (input.exists()) {
             return input;
         }
@@ -210,9 +206,14 @@ public class ImageUtils {
             return correctedFile;
         }
 
-        File root = file.isAbsolute() ? input.toPath().getRoot().toFile() : parent;
-        File resolved = root;
-        Path relativePath = file.isAbsolute() ? input.toPath().getRoot().relativize(input.toPath()) : file.toPath();
+        File resolved;
+        Path relativePath;
+        try {
+            resolved = file.isAbsolute() ? input.toPath().getRoot().toFile() : (parent != null ? parent : new File("."));
+            relativePath = file.isAbsolute() ? input.toPath().getRoot().relativize(input.toPath()) : file.toPath();
+        } catch (InvalidPathException e) {
+            return null;
+        }
         for (Path segmentPath : relativePath) {
             String segment = segmentPath.toString();
             File exact = new File(resolved, segment);
