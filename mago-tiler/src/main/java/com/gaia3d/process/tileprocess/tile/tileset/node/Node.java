@@ -646,16 +646,18 @@ public class Node {
 
         Vector3d ecefDelta = new Vector3d(nodeEcef).sub(rootEcef);
 
-        return ecefDeltaToEnu(ecefDelta, rootCartographic.x, rootCartographic.y);
+        return ecefDeltaToEnu(ecefDelta, Math.toRadians(rootCartographic.x), Math.toRadians(rootCartographic.y));
     }
 
     @JsonIgnore
     public Vector3d getCartographicCenterDeg() {
         Vector3d centerRad = getCartographicCenterRad();
-        double RAD_TO_DEG = 180.0 / Math.PI;
-        centerRad.x *= RAD_TO_DEG;
-        centerRad.y *= RAD_TO_DEG;
-        centerRad.z *= RAD_TO_DEG;
+        if (centerRad == null) {
+            return null;
+        }
+        // z is an altitude in meters, so only longitude and latitude are converted.
+        centerRad.x = Math.toDegrees(centerRad.x);
+        centerRad.y = Math.toDegrees(centerRad.y);
 
         return centerRad;
     }
