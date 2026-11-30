@@ -15,21 +15,14 @@ import com.gaia3d.basic.model.GaiaNode;
 import com.gaia3d.basic.model.GaiaScene;
 import com.gaia3d.basic.model.GaiaTexture;
 import com.gaia3d.basic.remesher.information.GaiaStatistics;
-import com.gaia3d.basic.types.LevelOfDetail;
 import com.gaia3d.basic.types.TextureType;
 import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.converter.kml.TileTransformInfo;
-import com.gaia3d.process.postprocess.GaiaMaximizer;
-import com.gaia3d.process.postprocess.GaiaRelocator;
-import com.gaia3d.process.postprocess.PostProcess;
-import com.gaia3d.process.postprocess.batch.Batched3DModel;
-import com.gaia3d.process.postprocess.batch.Batched3DModelV2;
 import com.gaia3d.process.tileprocess.tile.tileset.Tileset;
 import com.gaia3d.process.tileprocess.tile.tileset.TilesetV2;
 import com.gaia3d.process.tileprocess.tile.tileset.asset.AssetV1;
 import com.gaia3d.process.tileprocess.tile.tileset.asset.AssetV2;
 import com.gaia3d.process.tileprocess.tile.tileset.node.BoundingVolume;
-import com.gaia3d.process.tileprocess.tile.tileset.node.Content;
 import com.gaia3d.process.tileprocess.tile.tileset.node.Node;
 import com.gaia3d.util.GlobeUtils;
 import lombok.NoArgsConstructor;
@@ -46,7 +39,7 @@ import java.util.*;
 /**
  * Photogrammetry tiler for data sets smaller than one realistic leaf tile ({@link GlobalConstants#REALISTIC_LEAF_TILE_SIZE}).
  * The leaf size is reduced to a tenth of the extent and only two levels are generated: LOD 0 and LOD 1, both made by
- * texture-aware decimation of the source scenes, cut by the node boundaries.
+ * texture-aware decimation of the source scenes, cut by the node boundaries and written like the regular photogrammetry leaves.
  */
 @Slf4j
 @NoArgsConstructor
@@ -144,9 +137,8 @@ public class SmallPhotogrammetryTiler extends PhotogrammetryTiler {
         int currDepth = projectMaxDepthIdx - lod;
         List<TileInfo> cuttedTileInfos = new ArrayList<>();
         cuttingAndScissorProcessST(tileInfosCopy, lod, root, cuttedTileInfos, projectMaxDepthIdx);
-        Map<Node, List<TileInfo>> nodeTileInfoMap = new LinkedHashMap<>();
-        distributeContentsToNodesOctTree(root, cuttedTileInfos, currDepth, nodeTileInfoMap);
-        makeContentsForNodes(nodeTileInfoMap, lod);
+        // same content path as the regular photogrammetry leaves: merge the cut scenes per node and write them with the photogrammetry batcher
+        integralLeafScenesMT(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, globalOptions.getMultiThreadCount());
     }
 
     /**
@@ -378,92 +370,6 @@ public class SmallPhotogrammetryTiler extends PhotogrammetryTiler {
             gaiaSceneCut.clear();
         }
         return cutTileInfos;
-    }
-
-    private void distributeContentsToNodesOctTree(Node rootNode, List<TileInfo> tileInfos, int nodeDepth, Map<Node, List<TileInfo>> nodeTileInfoMap) {
-        // the tileInfos are already cut by the node boundaries, so the center of each one lies in a single node
-        for (TileInfo tileInfo : tileInfos) {
-            GaiaBoundingBox cartographicBBox = tileInfo.getCartographicBBox();
-            if (cartographicBBox == null) {
-                log.error("[ERROR] cartographicBBox is null.");
-                continue;
-            }
-            Vector3d geoCoordCenter = cartographicBBox.getCenter();
-            Vector3d tileInfoCenterGeoCoordRad = new Vector3d(Math.toRadians(geoCoordCenter.x), Math.toRadians(geoCoordCenter.y), geoCoordCenter.z);
-            Node childNode = rootNode.getIntersectedNodeAsOctree(tileInfoCenterGeoCoordRad, nodeDepth);
-            if (childNode == null) {
-                log.error("[ERROR] childNode is null.");
-                continue;
-            }
-            nodeTileInfoMap.computeIfAbsent(childNode, k -> new ArrayList<>()).add(tileInfo);
-        }
-    }
-
-    /**
-     * Sets the contents of the nodes and writes them (b3dm/glb) right away, because the photogrammetry flow has no post-processes.
-     */
-    private void makeContentsForNodes(Map<Node, List<TileInfo>> nodeTileInfoMap, int lod) {
-        List<PostProcess> contentWriters = new ArrayList<>();
-        contentWriters.add(new GaiaMaximizer());
-        contentWriters.add(new GaiaRelocator());
-        if (globalOptions.getTilesVersion().equals("1.0")) {
-            contentWriters.add(new Batched3DModel());
-        } else {
-            contentWriters.add(new Batched3DModelV2());
-        }
-
-        for (Map.Entry<Node, List<TileInfo>> entry : nodeTileInfoMap.entrySet()) {
-            Node childNode = entry.getKey();
-            List<TileInfo> tileInfos = entry.getValue();
-            if (childNode == null || tileInfos == null || tileInfos.isEmpty()) {
-                continue;
-            }
-
-            GaiaBoundingBox childBoundingBox = calcCartographicBoundingBox(tileInfos);
-            Matrix4d transformMatrix = getTransformMatrixFromCartographic(childBoundingBox);
-            if (globalOptions.isClassicTransformMatrix()) {
-                rotateX90(transformMatrix);
-            }
-            LevelOfDetail lodLevel = LevelOfDetail.getByLevel(lod);
-            int lodError = lodLevel.getGeometricError();
-            if (lod == 0) {
-                lodError = 0;
-            } else if (lod == 1) {
-                lodError = 1;
-            } else if (lod == 2) {
-                lodError = 3;
-            }
-            childNode.setTransformMatrix(transformMatrix, globalOptions.isClassicTransformMatrix());
-            childNode.setGeometricError(lodError + 0.001);
-            childNode.setRefine(Node.RefineType.REPLACE);
-
-            String nodeCode = childNode.getNodeCode();
-            ContentInfo contentInfo = new ContentInfo();
-            contentInfo.setName(nodeCode);
-            contentInfo.setLod(lodLevel);
-            contentInfo.setBoundingBox(childBoundingBox);
-            contentInfo.setNodeCode(nodeCode);
-            contentInfo.setTileInfos(tileInfos);
-            contentInfo.setTransformMatrix(transformMatrix);
-
-            Content content = new Content();
-            if (globalOptions.getTilesVersion().equals("1.0")) {
-                content.setUri("data/" + nodeCode + ".b3dm");
-            } else {
-                content.setUri("data/" + nodeCode + ".glb");
-            }
-            content.setContentInfo(contentInfo);
-            if (childNode.getContent() != null) {
-                log.error("[ERROR] childNode.getContent() is not null.");
-            }
-            childNode.setContent(content);
-
-            for (PostProcess contentWriter : contentWriters) {
-                contentWriter.run(contentInfo);
-            }
-            contentInfo.deleteTexture();
-            tileInfos.forEach(tileInfo -> tileInfo.setSet(null));
-        }
     }
 
     private void setGeometryErrorToNodeManual(Node node, int maxDepth) {
