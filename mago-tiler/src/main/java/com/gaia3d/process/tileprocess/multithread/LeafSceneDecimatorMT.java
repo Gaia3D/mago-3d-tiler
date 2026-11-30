@@ -13,7 +13,9 @@ import com.gaia3d.basic.remesher.information.GaiaStatistics;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.*;
@@ -143,6 +145,11 @@ public class LeafSceneDecimatorMT {
             GaiaStatistics afterStatistics = GaiaStatistics.calculateStatistics(scene);
             tempSet = GaiaSet.fromGaiaScene(scene);
             Path outputPath = tempSet.writeFileForPR(path.getParent(), false);
+            if (!outputPath.equals(path)) {
+                // the tileInfos keep pointing at the original temp file, so the decimated set must replace it
+                Files.move(outputPath, path, StandardCopyOption.REPLACE_EXISTING);
+                outputPath = path;
+            }
 
             int completed = completedCounter.incrementAndGet();
             log.info("Decimated leaf scene: {} / {}. Input: {}. Output: {}", completed, totalTiles, path, outputPath);
