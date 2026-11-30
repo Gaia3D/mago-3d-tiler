@@ -137,7 +137,7 @@ public class InstancedFileLoader implements FileLoader {
             List<TileTransformInfo> tileTransformInfos = attributeReader.readAll(file);
             if (tileTransformInfos != null) {
                 for (TileTransformInfo tileTransformInfo : tileTransformInfos) {
-                    GaiaScene kmlInstanceScene = getKmlInstanceScene(new File(file.getParent(), tileTransformInfo.getHref()));
+                    GaiaScene kmlInstanceScene = getKmlInstanceScene(KmlModelFile.resolve(file, tileTransformInfo.getHref()));
                     TileInfo tileInfo = TileInfo.builder()
                             .isI3dm(true)
                             .tileTransformInfo(tileTransformInfo)

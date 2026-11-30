@@ -124,19 +124,18 @@ public class BatchedFileLoader implements FileLoader {
                     tileTransformInfo = info;
                     if (tileTransformInfo != null) {
                         assert file != null;
-                        file = new File(file.getParent(), tileTransformInfo.getHref());
-                        List<GaiaScene> scenes = loadScene(file);
+                        // every href is relative to the KML file, not to the previous placemark's model
+                        File modelFile = KmlModelFile.resolve(file, tileTransformInfo.getHref());
+                        List<GaiaScene> scenes = loadScene(modelFile);
                         for (GaiaScene scene : scenes) {
                             if (scene == null) {
-                                log.error("[ERROR] :Failed to load scene: {}", file.getAbsolutePath());
+                                log.error("[ERROR] :Failed to load scene: {}", modelFile.getAbsolutePath());
                                 return null;
                             } else {
                                 TileInfo tileInfo = TileInfo.builder().tileTransformInfo(tileTransformInfo).scene(scene).outputPath(outputPath).build();
                                 tileInfos.add(tileInfo);
                             }
                         }
-                    } else {
-                        file = null;
                     }
                 }
             } else {
