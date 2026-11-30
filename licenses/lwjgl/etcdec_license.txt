@@ -1,4 +1,4 @@
-etcdec.cxx (Ericsson Texture Compression Codec), part of libktx in the lwjgl-ktx natives
+etcdec.cxx (Ericsson Texture Compression Codec), compiled into libktx v4.3.2 in the lwjgl-ktx natives (all platforms)
 Source: https://github.com/KhronosGroup/KTX-Software/blob/v4.3.2/lib/etcdec.cxx
 
 etcdec.cxx is made available under the terms and conditions of the following
