@@ -3,6 +3,7 @@ package com.gaia3d.converter.assimp.validation;
 import com.gaia3d.basic.model.*;
 import com.gaia3d.basic.types.TextureType;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.io.FilenameUtils;
 import org.joml.Vector3d;
 
 import java.io.File;
@@ -170,15 +171,17 @@ public class GaiaSceneRepair {
         // 2. Search by filename in the source file's directory
         if (searchDir == null) {return false;}
 
-        String filename;
+        // either separator, since paths written on Windows use '\', which is a file name character on Linux
+        String filename = FilenameUtils.getName(texture.getPath());
+        if (filename.isEmpty()) {return false;}
+
+        // exact match
+        Path candidate;
         try {
-            filename = Path.of(texture.getPath()).getFileName().toString();
+            candidate = searchDir.resolve(filename);
         } catch (InvalidPathException e) {
             return false;
         }
-
-        // exact match
-        Path candidate = searchDir.resolve(filename);
         if (Files.isRegularFile(candidate)) {
             log.debug("[Repair] Texture found by name: {} → {}", texture.getPath(), candidate);
             texture.setPath(candidate.toString());
