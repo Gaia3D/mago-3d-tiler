@@ -30,6 +30,7 @@ import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.PhotogrammetryBatcher;
 import com.gaia3d.process.tileprocess.Tiler;
 import com.gaia3d.process.tileprocess.multithread.CutAndScissorMTV2;
+import com.gaia3d.process.tileprocess.multithread.HDRCorrectorByTrianglesMT;
 import com.gaia3d.process.tileprocess.multithread.IntegralDecimateMT;
 import com.gaia3d.process.tileprocess.multithread.IntegralReMeshMT;
 import com.gaia3d.process.tileprocess.multithread.LeafSceneDecimatorMT;
@@ -909,6 +910,9 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         new LeafSceneDecimatorMT(getStageThreadCount(3)).decimateLeaf(tileInfosCopy, leafDecimateParameters);
 
         int multiThreadCount = globalOptions.getMultiThreadCount();
+        if (globalOptions.isHighDynamicRange()) {
+            new HDRCorrectorByTrianglesMT(multiThreadCount, multiThreadCount).apply(tileInfos);
+        }
 
         // current depth.
         GaiaBoundingBox rootNodeBBoxLC = root.calculateLocalBoundingBox();

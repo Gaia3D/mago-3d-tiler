@@ -198,6 +198,7 @@ Options for general program behavior.
 | `-lt`, `--leaveTemp` |    No    | Leave temporary files                                |
 | `-r`, `--recursive`  |    No    | Recursive directory traversal                        |
 | `-m`, `--merge`      |    No    | Merge multiple `tileset.json` files                  |
+| `-mc`, `--multiThreadCount <arg>` | No | Thread count for pre/post-processing and the photogrammetry stages (Default: half of the CPU cores, at most 3) |
 
 ### Input/Output Options
 Options for input and output data paths and types. Specify `--inputType` when the input type is not detected automatically. If `--outputType` is not specified, all data except point clouds is generated as `b3dm` by default.
@@ -291,6 +292,7 @@ These options are available but may change in future releases.
 | Option                                  | Required | Description                                  |
 | --------------------------------------- | :------: | -------------------------------------------- |
 | `-pg`, `--photogrammetry`               |    No    | Compatibility-focused photogrammetry tiling  |
+| `-hdr`, `--highDynamicRange`            |    No    | Photogrammetry: balance texture exposure (HDR correction) before tiling |
 | `-sbn`, `--splitByNode`                 |    No    | Split tiles by scene graph nodes             |
 | `-cc`, `--curvatureCorrection`          |    No    | Apply ellipsoid curvature correction         |
 | `-urt`, `--updateRootTransform <arg>`   |    No    | Add 16 comma-separated transform values to the root node of `tileset.json` |
@@ -302,7 +304,6 @@ These options remain for compatibility and should be avoided in new workflows.
 
 | Option                            | Required | Description                      |
 | --------------------------------- | :------: | -------------------------------- |
-| `-mc`, `--multiThreadCount <arg>` |    No    | Deprecated thread count option   |
 | `-glb`, `--glb`                   |    No    | Deprecated GLB generation        |
 | `-igtx`, `--ignoreTextures`       |    No    | Deprecated texture ignore option |
 
@@ -501,6 +502,11 @@ The `--outputType "b3dm"` option can be omitted as below.
 ```
 java -jar mago-3d-tiler.jar --input "/input_path/photogrammetry" --output "/output_path/photogrammetry" --inputType "obj" --crs "5186" --photogrammetry
 ```
+Add `--highDynamicRange` to balance the exposure of the textures before tiling. Only the texture copies in the temp directory are changed.
+```
+java -jar mago-3d-tiler.jar --input "/input_path/photogrammetry" --output "/output_path/photogrammetry" --inputType "obj" --crs "5186" --photogrammetry --highDynamicRange
+```
+`--multiThreadCount` sets the number of threads of the photogrammetry stages (leaf decimation, cutting, LOD generation). When it is not given, the leaf decimation and cutting use 3 threads and the LOD 1-7 generation uses 4 threads. Data sets smaller than one leaf tile (25 m) are tiled with two levels (LOD 0 and LOD 1).
 
 ### Converting Large Point-Clouds Data
 When converting large point-clouds, you can use the `--pointRatio` option to adjust the percentage of conversion points from the source data as follows.

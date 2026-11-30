@@ -81,6 +81,7 @@ public enum ProcessOptions {
 
     /* Experimental Options */
     PHOTOGRAMMETRY("photogrammetry", "pg", false, false, "[Experimental] Generate b3dm with the compatibility-focused photogrammetry pipeline."),
+    HIGH_DYNAMIC_RANGE("highDynamicRange", "hdr", false, false, "[Experimental] Photogrammetry: balance texture exposure (HDR correction) before tiling."),
     SPLIT_BY_NODE("splitByNode", "sbn", false, false, "[Experimental] Split tiles by nodes of scene."),
     CURVATURE_CORRECTION("curvatureCorrection", "cc", false, false, "[Experimental] Apply curvature correction for ellipsoid surface."),
     UPDATE_ROOT_TRANSFORM("updateRootTransform", "urt", true, false, "[Experimental] Add 16 comma-separated transform values to the root node of tileset.json."),

@@ -104,6 +104,7 @@ public class GlobalOptions {
     private boolean flipCoordinate = false; // flip coordinate flag for 2D Data
     private boolean ignoreTextures = false; // ignore textures flag
     private boolean isPhotogrammetry = false; // [Experimental] isPhotogrammetry mode flag
+    private boolean isHighDynamicRange = false; // [Experimental] photogrammetry texture exposure (HDR) correction flag
     private boolean isSplitByNode = false; // [Experimental] split by node flag
     private boolean isCurvatureCorrection = false; // [Experimental] curvature correction flag
 
@@ -370,6 +371,7 @@ public class GlobalOptions {
         instance.setMaxInstance(GlobalConstants.DEFAULT_MAX_INSTANCE);
         instance.setMaxNodeDepth(GlobalConstants.DEFAULT_MAX_NODE_DEPTH);
         instance.setPhotogrammetry(command.hasOption(ProcessOptions.PHOTOGRAMMETRY.getLongName()));
+        instance.setHighDynamicRange(command.hasOption(ProcessOptions.HIGH_DYNAMIC_RANGE.getLongName()));
         MeshCompression meshCompression = GlobalConstants.DEFAULT_USE_QUANTIZATION ? MeshCompression.QUANTIZE : MeshCompression.NONE;
         if (command.hasOption(ProcessOptions.MESH_COMPRESSION.getLongName())) {
             meshCompression = MeshCompression.fromOption(command.getOptionValue(ProcessOptions.MESH_COMPRESSION.getLongName()));
@@ -604,6 +606,7 @@ public class GlobalOptions {
         log.info("Max Instance Size: {}", instance.maxInstance);
         log.info("Max Node Depth: {}", instance.maxNodeDepth);
         log.info("isPhotogrammetry: {}", instance.isPhotogrammetry);
+        log.info("isHighDynamicRange: {}", instance.isHighDynamicRange);
         Mago3DTilerMain.drawLine();
         log.info("PointCloud Ratio: {}", instance.pointRatio);
         log.info("Point Cloud Horizontal Grid: {}", GlobalConstants.POINTSCLOUD_HORIZONTAL_GRID);

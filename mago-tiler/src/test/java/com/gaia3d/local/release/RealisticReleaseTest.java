@@ -63,6 +63,23 @@ class RealisticReleaseTest {
     }
 
     @Test
+    void realistic01HighDynamicRange() {
+        String path = "R01-bansong-part-obj";
+        String outputName = path + "-hdr";
+        String[] args = new String[]{
+                "-i", MagoTestConfig.getInputPath(path).getAbsolutePath(),
+                "-o", MagoTestConfig.getOutputPath(outputName).getAbsolutePath(),
+                "-it", "obj",
+                "-log", MagoTestConfig.getLogPath(outputName).getAbsolutePath(),
+                "-pg",
+                "-hdr",
+                "-c", "5187",
+                "-rotateX", "90",
+        };
+        MagoTestConfig.execute(args);
+    }
+
+    @Test
     void realistic031() {
         String path = "R03-gilcheon-part-obj";
         String[] args = new String[]{

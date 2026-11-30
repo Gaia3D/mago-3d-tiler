@@ -96,6 +96,8 @@ Usage: command options
  -q, --quiet                           Quiet mode/Silent mode
  -lt, --leaveTemp                      Leave temporary files
  -m, --merge                           Merge tileset.json files
+ -mc, --multiThreadCount <arg>         Set the thread count for pre/post-processing and the photogrammetry stages
+                                       (default: half of the CPU cores, at most 3)
  -i, --input <arg>                     [Required] Input directory path
  -o, --output <arg>                    [Required] Output directory path
  -t, --temp <arg>                      Temporary directory path
@@ -163,6 +165,7 @@ Usage: command options
  -sh, --skirtHeight <arg>              [GISVector][Extrusion] Set Building Skirt height
                                        (default: 4.0)(units: meters)
  -pg, --photogrammetry                 [Experimental] Generate b3dm with the compatibility-focused photogrammetry pipeline.
+ -hdr, --highDynamicRange              [Experimental] Photogrammetry: balance texture exposure (HDR correction) before tiling.
  -sbn, --splitByNode                   [Experimental] Split tiles by nodes of scene.
  -cc, --curvatureCorrection            [Experimental] Apply curvature correction for ellipsoid surface.
  -urt, --updateRootTransform <arg>     [Experimental] Add 16 comma-separated transform values to the root node of tileset.json.
@@ -170,7 +173,6 @@ Usage: command options
                                        (default: explicit)(options: explicit, implicit)
  -isl, --implicitSubtreeLevels <arg>   [Experimental] Implicit tiling subtree levels
                                        (default: 4)
- -mc, --multiThreadCount <arg>         [Deprecated] set thread count
  -glb, --glb                           [Deprecated] Create glb file with B3DM.
  -igtx, --ignoreTextures               [Deprecated] Ignore diffuse textures.
  -qt, --quantize                       [Deprecated] Same as '--meshCompression quantize'.
