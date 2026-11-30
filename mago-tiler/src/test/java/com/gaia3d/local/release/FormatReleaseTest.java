@@ -39,6 +39,19 @@ class FormatReleaseTest {
     }
 
     @Test
+    void format02Ktx2V10() {
+        // 1.0 writes images as data URIs, so KTX2 has to keep them in a buffer view
+        String path = "A02-Thonker-obj";
+        String[] args = new String[]{
+                "-tilesVersion", "1.0",
+                "-i", MagoTestConfig.getInputPath(path).getAbsolutePath(),
+                "-o", MagoTestConfig.getOutputPath(path).getAbsolutePath() + "-ktx2-v10",
+                "--textureCompression", "ktx2",
+        };
+        MagoTestConfig.execute(args);
+    }
+
+    @Test
     void format03() {
         String path = "A03-Thonker-3mf";
         String[] args = new String[]{

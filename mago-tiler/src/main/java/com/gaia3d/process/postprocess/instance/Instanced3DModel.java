@@ -7,9 +7,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.gaia3d.basic.exchangable.GaiaSet;
 import com.gaia3d.basic.model.GaiaAttribute;
 import com.gaia3d.basic.model.GaiaScene;
+import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.command.mago.GlobalOptions;
+import com.gaia3d.command.mago.MeshCompression;
+import com.gaia3d.command.mago.TextureCompression;
+import com.gaia3d.converter.gltf.DracoMeshCompressor;
 import com.gaia3d.converter.gltf.GltfWriter;
 import com.gaia3d.converter.gltf.GltfWriterOptions;
+import com.gaia3d.converter.gltf.Ktx2TextureEncoder;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.io.LittleEndianDataOutputStream;
 import com.gaia3d.process.postprocess.ContentModel;
@@ -26,20 +31,24 @@ import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.UnaryOperator;
 
 @Slf4j
 public class Instanced3DModel implements ContentModel {
     private static final String MAGIC = "i3dm";
     private static final int VERSION = 1;
     private final GltfWriter gltfWriter;
+    private final UnaryOperator<byte[]> meshCompressor;
 
     public Instanced3DModel() {
         GltfWriterOptions gltfOptions = GltfWriterOptions.builder()
@@ -48,8 +57,22 @@ public class Instanced3DModel implements ContentModel {
         if (globalOptions.isUseQuantization()) {
             gltfOptions.setUseQuantization(true);
         }
-        if ("1.0".equals(globalOptions.getTilesVersion())) {
+        // 1.0 writes images as data URIs, KTX2 needs them embedded in a buffer view
+        if ("1.0".equals(globalOptions.getTilesVersion()) && globalOptions.getTextureCompression() != TextureCompression.KTX2) {
             gltfOptions.setUriImage(true);
+        }
+        if (globalOptions.isUnlit()) {
+            gltfOptions.setUnlit(true);
+        }
+        if (globalOptions.getTextureCompression() == TextureCompression.KTX2) {
+            gltfOptions.setKtx2Encoder(new Ktx2TextureEncoder(GlobalConstants.DEFAULT_KTX2_ETC1S_QUALITY, GlobalConstants.DEFAULT_KTX2_ETC1S_COMPRESSION_LEVEL,
+                    Runtime.getRuntime().availableProcessors() / Math.max(1, globalOptions.getMultiThreadCount())));
+        }
+        if (globalOptions.getMeshCompression() == MeshCompression.DRACO) {
+            this.meshCompressor = new DracoMeshCompressor(GlobalConstants.DEFAULT_DRACO_POSITION_BITS,
+                    GlobalConstants.DEFAULT_DRACO_TEXCOORD_BITS, GlobalConstants.DEFAULT_DRACO_COLOR_BITS);
+        } else {
+            this.meshCompressor = null;
         }
 
         this.gltfWriter = new GltfWriter(gltfOptions);
@@ -336,7 +359,13 @@ public class Instanced3DModel implements ContentModel {
                 GaiaSet gaiaSet = gaiaBatcher.runBatching(batchTileInfos, contentInfo.getNodeCode(), contentInfo.getLod());
                 GaiaScene resultGaiaScene = new GaiaScene(gaiaSet);
                 resultGaiaScene.updateBoundingBox();
-                gltfWriter.writeGlb(resultGaiaScene, file);
+                if (meshCompressor != null) {
+                    ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();
+                    gltfWriter.writeGlb(resultGaiaScene, byteArrayOutputStream);
+                    Files.write(file.toPath(), meshCompressor.apply(byteArrayOutputStream.toByteArray()));
+                } else {
+                    gltfWriter.writeGlb(resultGaiaScene, file);
+                }
             }
         } catch (Exception e) {
             log.error("[ERROR] :", e);

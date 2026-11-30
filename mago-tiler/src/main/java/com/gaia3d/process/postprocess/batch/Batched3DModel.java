@@ -50,7 +50,8 @@ public class Batched3DModel implements ContentModel {
         GltfWriterOptions gltfOptions = GltfWriterOptions.builder()
                 .build();
         GlobalOptions globalOptions = GlobalOptions.getInstance();
-        if ("1.0".equals(globalOptions.getTilesVersion())) {
+        // 1.0 writes images as data URIs, KTX2 needs them embedded in a buffer view
+        if ("1.0".equals(globalOptions.getTilesVersion()) && globalOptions.getTextureCompression() != TextureCompression.KTX2) {
             gltfOptions.setUriImage(true);
         }
         if (globalOptions.isUseQuantization()) {

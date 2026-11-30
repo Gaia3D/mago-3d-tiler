@@ -61,7 +61,7 @@ docker run --rm -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 \
   -mcp draco -tcp ktx2 -ul \
   -l "/workspace/obj-buildings-tiles/tiler.log"
 ```
-- `-mcp draco` : Draco geometry compression (`KHR_draco_mesh_compression`), batched models only
+- `-mcp draco` : Draco geometry compression (`KHR_draco_mesh_compression`), batched and instanced models
 - `-tcp ktx2` : KTX2 textures (`KHR_texture_basisu`), about 1/8 of the GPU memory; conversion takes longer
 - `-ul` : unlit materials (`KHR_materials_unlit`)
 
@@ -112,7 +112,7 @@ Usage: command options
                                        (default: {OUTPUT}/instance.dae)
  -mcp, --meshCompression <arg>         Mesh compression of glTF content
                                        (default: none)(options: none, quantize, draco)
-                                       (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched models)
+                                       (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched and instanced models)
  -tcp, --textureCompression <arg>      Texture compression of glTF content
                                        (default: none)(options: none, ktx2)
                                        (none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via "KHR_texture_basisu", about 1/8 of the GPU memory)

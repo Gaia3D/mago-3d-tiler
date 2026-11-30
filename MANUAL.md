@@ -252,7 +252,7 @@ Options for 3D Tiles tileset generation.
 | `-ng`, `--minGeometricError <arg>` |    No    | Minimum geometric error                      |
 | `-mg`, `--maxGeometricError <arg>` |    No    | Maximum geometric error                      |
 | `-mp`, `--maxPoints <arg>`         |    No    | Maximum number of points per tile            |
-| `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`) or `draco` (`KHR_draco_mesh_compression`, batched models only) |
+| `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`) or `draco` (`KHR_draco_mesh_compression`, batched and instanced models) |
 | `-tcp`, `--textureCompression <arg>` | No     | Texture compression: `none` (Default, source JPEG/PNG) or `ktx2` (Basis Universal ETC1S with mipmaps, `KHR_texture_basisu`, about 1/8 of the GPU memory). On Windows a JDK whose `msvcp140.dll` is older than 14.40 turns `ktx2` off with a warning |
 | `-ul`, `--unlit`                   |    No    | Write unlit materials (`KHR_materials_unlit`): textures show their own colors without scene lighting |
 | `-qt`, `--quantize`                |    No    | Deprecated, same as `--meshCompression quantize` |
@@ -362,7 +362,7 @@ java -jar mago-3d-tiler.jar --input "/input_path/kml_with_collada" --inputType "
 ---
 
 ### Compressing Geometry and Textures (Draco / KTX2 / Unlit)
-Batched models (b3dm/glb) can compress their geometry and textures. The options can be combined.
+Batched (b3dm/glb) and instanced (i3dm) models can compress their geometry and textures. The options can be combined.
 
 | Option | Extension | Effect |
 | ------ | --------- | ------ |
@@ -371,8 +371,9 @@ Batched models (b3dm/glb) can compress their geometry and textures. The options 
 | `--textureCompression ktx2` | `KHR_texture_basisu` | Basis Universal ETC1S textures with mipmaps, about 1/8 of the GPU memory of JPEG/PNG; conversion takes about 2.5 times longer |
 | `--unlit` | `KHR_materials_unlit` | Textures show their own colors without scene lighting, suited to photo-textured buildings |
 
-Draco applies to batched models only; i3dm and pnts content is written uncompressed with a warning.
+Draco applies to batched (b3dm, glb) and instanced (i3dm) models; pnts content is written uncompressed with a warning.
 Viewers must support the extensions used (CesiumJS supports all of them).
+With `-tilesVersion 1.0`, KTX2 textures are embedded in the glTF instead of the data URIs 1.0 content otherwise uses, so the viewer must support `KHR_texture_basisu` for 1.0 content as well.
 
 Smallest output and GPU memory:
 ```
@@ -396,6 +397,8 @@ When converting instance model data, the following options are available for con
 ```
 java -jar mago-3d-tiler.jar --input "/input_path/i3dm" --output "/output_path/i3dm" --outputType "i3dm"
 ```
+
+The instance model is written once and shared by every tile: 3D Tiles 1.0 tiles refer to `data/instance-<n>.glb`, and 3D Tiles 1.1 tiles keep only their instance transforms and metadata in the GLB and read the model mesh and textures from a shared `data/instance-<hash>.bin` buffer.
 
 ### Converting i3dm data to Shape
 
