@@ -23,7 +23,7 @@ import java.util.Map;
 @Getter
 @Setter
 public class ExtensionStructuralMetadata {
-    private final static String EXTENSION_NAME = "mago_metadata_schema";
+    private static final String EXTENSION_NAME = "mago_metadata_schema";
     private Schema schema;
     private List<PropertyTable> propertyTables;
     private List<PropertyAttribute> propertyAttributes;

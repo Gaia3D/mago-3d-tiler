@@ -39,12 +39,6 @@ public final class MagoFboSet {
         return fbos.containsKey(direction);
     }
 
-    public void resizeAll(int width, int height) {
-        for (MagoFbo fbo : fbos.values()) {
-            fbo.resize(width, height);
-        }
-    }
-
     public void clearAll(int argbColor, float depth) {
         for (MagoFbo fbo : fbos.values()) {
             fbo.clear(argbColor, depth);

@@ -1,7 +1,6 @@
 package com.gaia3d.converter.pointcloud;
 
 import com.gaia3d.command.LoggingConfiguration;
-import com.gaia3d.converter.pointcloud.shuffler.BasicShuffler;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.junit.jupiter.api.Tag;
@@ -47,8 +46,6 @@ class LasConverterTest {
         }
         Path tempPath = tempDir.toPath();
 
-        BasicShuffler shuffler = new BasicShuffler();
-
         CRSFactory crsFactory = new CRSFactory();
         LasConverterOptions options = LasConverterOptions.builder()
                 .sourceCrs(crsFactory.createFromName("EPSG:5186"))
@@ -63,9 +60,6 @@ class LasConverterTest {
         }
         converter.close();
 
-        /*log.info("Creating voxel data...");
-        converter.createVoxel();
-        log.info("Voxel data creation completed.");*/
 
         log.info("Creating shuffled data...");
         converter.createShuffle();

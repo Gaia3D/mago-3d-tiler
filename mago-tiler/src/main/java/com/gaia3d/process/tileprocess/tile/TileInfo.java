@@ -47,11 +47,6 @@ public class TileInfo {
     @Builder.Default
     private boolean isI3dm = false;
 
-    @Deprecated
-    private void init() {
-
-    }
-
     /**
      * Load the minimized scene file and create a GaiaSet object.
      */
@@ -123,10 +118,6 @@ public class TileInfo {
                 .triangleCount(this.triangleCount)
                 .isI3dm(this.isI3dm)
                 .build();
-    }
-
-    public void setGaiaSet(GaiaSet o) {
-        this.set = o;
     }
 
     public void updateSceneInfo() {

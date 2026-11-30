@@ -45,32 +45,8 @@ public class PointCloudBuffer {
         return positionsBytes;
     }
 
-    public byte[] getBatchIdBytes() {
-        byte[] batchIdBytes = new byte[batchIds.length * 4];
-        // Convert float array to byte array(Little Endian)
-        for (int i = 0; i < batchIds.length; i++) {
-            int intBits = Float.floatToIntBits(batchIds[i]);
-            batchIdBytes[i * 4] = (byte) (intBits & 0xff);
-            batchIdBytes[i * 4 + 1] = (byte) ((intBits >> 8) & 0xff);
-            batchIdBytes[i * 4 + 2] = (byte) ((intBits >> 16) & 0xff);
-            batchIdBytes[i * 4 + 3] = (byte) ((intBits >> 24) & 0xff);
-        }
-        return batchIdBytes;
-    }
-
     public byte[] getColorBytes() {
         return colors;
-    }
-
-    public byte[] getNormalBytes() {
-        byte[] normalsBytes = new byte[normals.length * 2];
-        // Convert short array to byte array(Little Endian)
-        for (int i = 0; i < normals.length; i++) {
-            short shortBits = normals[i];
-            normalsBytes[i * 2] = (byte) (shortBits & 0xff);
-            normalsBytes[i * 2 + 1] = (byte) ((shortBits >> 8) & 0xff);
-        }
-        return normalsBytes;
     }
 
     public byte[] getIntensityBytes() {

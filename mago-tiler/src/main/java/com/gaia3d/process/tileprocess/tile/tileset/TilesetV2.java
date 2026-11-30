@@ -25,11 +25,6 @@ public class TilesetV2 extends Tileset {
     public TilesetV2() {
         this.asset = new AssetV1();
         this.asset.setVersion("1.1");
-        // Add 3DTILES_content_gltf extension
-        //String extensionName = ExtensionConstant.EX_3DTILES_CONTENT_GLTF.getExtensionName();
-        //this.extensionsUsed.add(extensionName);
-        //Extension3DTilesContentGltf extension3DTilesContentGltf = new Extension3DTilesContentGltf();
-        //this.extensions.put(extensionName, extension3DTilesContentGltf);
     }
 
     @JsonIgnore

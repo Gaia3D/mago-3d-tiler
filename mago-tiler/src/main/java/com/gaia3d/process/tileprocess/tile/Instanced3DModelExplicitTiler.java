@@ -157,7 +157,7 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
         if (tileInfos.isEmpty()) {
             return;
         }
-        BoundingVolume squareBoundingVolume = parentNode.getBoundingVolume().createSqureBoundingVolume();
+        BoundingVolume squareBoundingVolume = parentNode.getBoundingVolume().createSquareBoundingVolume();
         boolean isContentPhase = parentNode.getNodeCode().contains("C");
 
         if (nodeDepth > globalOptions.getMaxNodeDepth()) {

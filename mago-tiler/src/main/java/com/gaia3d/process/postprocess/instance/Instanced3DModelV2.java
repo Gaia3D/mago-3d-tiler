@@ -62,9 +62,6 @@ public class Instanced3DModelV2 implements ContentModel {
         GltfWriterOptions gltfOptions = GltfWriterOptions.builder()
                 .build();
         GlobalOptions globalOptions = GlobalOptions.getInstance();
-        if ("1.0".equals(globalOptions.getTilesVersion())) {
-            gltfOptions.setUriImage(true);
-        }
         if (globalOptions.isUseQuantization()) {
             gltfOptions.setUseQuantization(true);
         }
@@ -108,12 +105,10 @@ public class Instanced3DModelV2 implements ContentModel {
         Matrix4d transformMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(centerWorldCoordinateYUp);
         Matrix4d inverseTransformMatrix = transformMatrix.invert(new Matrix4d());
 
-        AtomicInteger positionIndex = new AtomicInteger();
-        AtomicInteger rotationIndex = new AtomicInteger();
-        AtomicInteger normalUpIndex = new AtomicInteger();
-        AtomicInteger normalRightIndex = new AtomicInteger();
-        AtomicInteger scaleIndex = new AtomicInteger();
-        AtomicInteger batchIdIndex = new AtomicInteger();
+        int positionIndex = 0;
+        int rotationIndex = 0;
+        int scaleIndex = 0;
+        int batchIdIndex = 0;
         for (TileInfo tileInfo : tileInfos) {
             // GPS Coordinates
             TileTransformInfo tileTransformInfo = tileInfo.getTileTransformInfo();
@@ -128,15 +123,15 @@ public class Instanced3DModelV2 implements ContentModel {
             double scaleY = tileTransformInfo.getScaleY();
             double scaleZ = tileTransformInfo.getScaleZ();
 
-            positions[positionIndex.getAndIncrement()] = (float) localPositionYUp.x;
-            positions[positionIndex.getAndIncrement()] = (float) localPositionYUp.z;
-            positions[positionIndex.getAndIncrement()] = (float) -localPositionYUp.y;
+            positions[positionIndex++] = (float) localPositionYUp.x;
+            positions[positionIndex++] = (float) localPositionYUp.z;
+            positions[positionIndex++] = (float) -localPositionYUp.y;
 
-            scales[scaleIndex.getAndIncrement()] = (float) scaleX;
-            scales[scaleIndex.getAndIncrement()] = (float) scaleY;
-            scales[scaleIndex.getAndIncrement()] = (float) scaleZ;
+            scales[scaleIndex++] = (float) scaleX;
+            scales[scaleIndex++] = (float) scaleY;
+            scales[scaleIndex++] = (float) scaleZ;
 
-            batchId[batchIdIndex.get()] = batchIdIndex.getAndIncrement();
+            batchId[batchIdIndex] = batchIdIndex++;
 
             Matrix4d instanceTransformMatrix = new Matrix4d()
                     .translate(localPositionYUp)
@@ -150,10 +145,10 @@ public class Instanced3DModelV2 implements ContentModel {
             worldRotationMatrix3d.mul(xRotationMatrix3d, xRotationMatrix3d);
 
             Quaterniond quaternion = xRotationMatrix3d.getNormalizedRotation(new Quaterniond());
-            rotations[rotationIndex.getAndIncrement()] = (float) quaternion.x;
-            rotations[rotationIndex.getAndIncrement()] = (float) quaternion.y;
-            rotations[rotationIndex.getAndIncrement()] = (float) quaternion.z;
-            rotations[rotationIndex.getAndIncrement()] = (float) quaternion.w;
+            rotations[rotationIndex++] = (float) quaternion.x;
+            rotations[rotationIndex++] = (float) quaternion.y;
+            rotations[rotationIndex++] = (float) quaternion.z;
+            rotations[rotationIndex++] = (float) quaternion.w;
         }
 
         Instanced3DModelBinary instanced3DModelBinary = new Instanced3DModelBinary();
@@ -189,30 +184,30 @@ public class Instanced3DModelV2 implements ContentModel {
         int lod = contentInfo.getLod().getLevel();
 
         GaiaBatchTableMap<String, List<String>> batchTableMap = new GaiaBatchTableMap<>();
-        AtomicInteger finalBatchIdIndex = new AtomicInteger();
-        tileInfos.forEach((tileInfo) -> {
+        int batchTableIndex = 0;
+        for (TileInfo tileInfo : tileInfos) {
             GaiaAttribute attribute = tileInfo.getScene().getAttribute();
             Map<String, String> attributes = tileInfo.getTileTransformInfo().getProperties();
 
-            String UUID = attribute.getIdentifier().toString();
-            String FileName = attribute.getFileName();
-            String NodeName = attribute.getNodeName();
+            String uuid = attribute.getIdentifier().toString();
+            String fileName = attribute.getFileName();
+            String nodeName = attribute.getNodeName();
 
-            UUID = StringUtils.convertUTF8(UUID);
-            FileName = StringUtils.convertUTF8(FileName);
-            NodeName = StringUtils.convertUTF8(NodeName);
+            uuid = StringUtils.convertUTF8(uuid);
+            fileName = StringUtils.convertUTF8(fileName);
+            nodeName = StringUtils.convertUTF8(nodeName);
 
             batchTableMap.computeIfAbsent("UUID", k -> new ArrayList<>());
-            batchTableMap.get("UUID").add(UUID);
+            batchTableMap.get("UUID").add(uuid);
 
             batchTableMap.computeIfAbsent("FileName", k -> new ArrayList<>());
-            batchTableMap.get("FileName").add(FileName);
+            batchTableMap.get("FileName").add(fileName);
 
             batchTableMap.computeIfAbsent("NodeName", k -> new ArrayList<>());
-            batchTableMap.get("NodeName").add(NodeName);
+            batchTableMap.get("NodeName").add(nodeName);
 
             batchTableMap.computeIfAbsent("BatchId", k -> new ArrayList<>());
-            batchTableMap.get("BatchId").add(String.valueOf(batchId[finalBatchIdIndex.getAndIncrement()]));
+            batchTableMap.get("BatchId").add(String.valueOf(batchId[batchTableIndex++]));
 
             batchTableMap.computeIfAbsent("LOD", k -> new ArrayList<>());
             batchTableMap.get("LOD").add(String.valueOf(lod));
@@ -222,7 +217,7 @@ public class Instanced3DModelV2 implements ContentModel {
                 attributes.forEach((key, value) -> utf8Attributes.put(key, StringUtils.convertUTF8(value)));
                 GaiaBatchTableMap.addAttributes(batchTableMap, utf8Attributes);
             }
-        });
+        }
         GaiaBatchTableMap.fillRows(batchTableMap);
 
         File i3dmOutputFile = contentInfo.resolveContentFile(outputRoot, MAGIC);

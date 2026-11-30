@@ -1,6 +1,5 @@
 package com.gaia3d.converter.pointcloud;
 
-import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.converter.pointcloud.shuffler.OptimizedCardShuffler;
 import com.gaia3d.converter.pointcloud.shuffler.Shuffler;
 import com.gaia3d.terrain.HeightReference;
@@ -283,36 +282,6 @@ public class LasConverter {
         return FileUtils.listFiles(tempPath.toFile(), new String[]{"bin"}, true).stream().toList();
     }
 
-    public void createVoxel() {
-        Path tempPath = options.getTempDirectory();
-        List<File> bucketFiles = getBucketFiles();
-        for (File bucketFile : bucketFiles) {
-            try {
-                GaiaBoundingBox boundingBox = new GaiaBoundingBox();
-                List<GaiaLasPoint> lasPoints = bucketReader.readFile(bucketFile.toPath());
-                // Convert geographic to ECEF
-                lasPoints = lasPoints.stream().parallel().peek(point -> {
-                    double[] pos = point.getPosition();
-                    double[] ecef = GlobeUtils.geographicToCartesianWgs84(pos[0], pos[1], pos[2]);
-                    point.setPosition(ecef);
-                }).toList();
-                for (GaiaLasPoint point : lasPoints) {
-                    double[] pos = point.getPosition();
-                    boundingBox.addPoint(pos[0], pos[1], pos[2]);
-                }
-                PointCloudOctree octree = new PointCloudOctree(null, boundingBox);
-                octree.addContents(lasPoints);
-                octree.setLimitDepth(10);
-                octree.setLimitBoxSize(25.0);
-                octree.makeTreeByMinVertexCount(10000);
-
-                log.info("Creating voxel for bucket file: {} with {} points", bucketFile.getName(), lasPoints.size());
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-        }
-    }
-
     public void createShuffle() {
         Shuffler shuffler = new OptimizedCardShuffler();
 
@@ -365,12 +334,6 @@ public class LasConverter {
             log.error("[ERROR] Failed to read shuffled file: {}", tempFile.getAbsolutePath(), e);
             throw new RuntimeException(e);
         }
-    }
-
-    private float calculateSpacing(GaiaBoundingBox bbox, long pointCount) {
-        float spacing = (float) Math.sqrt(((bbox.getMaxX() - bbox.getMinX()) * (bbox.getMaxY() - bbox.getMinY())) / pointCount);
-        spacing = Math.round(spacing * 1000.0f) / 1000.0f;
-        return spacing;
     }
 
     /**

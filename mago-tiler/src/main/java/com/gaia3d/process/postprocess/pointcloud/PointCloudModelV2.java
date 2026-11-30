@@ -20,7 +20,6 @@ import org.joml.Vector3d;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -45,14 +44,14 @@ public class PointCloudModelV2 implements ContentModel {
         List<TileInfo> tileInfos = contentInfo.getTileInfos();
 
         GaiaBoundingBox boundingBox = new GaiaBoundingBox();
-        AtomicInteger vertexCount = new AtomicInteger();
-        tileInfos.forEach((tileInfo) -> {
+        int vertexCount = 0;
+        for (TileInfo tileInfo : tileInfos) {
             GaiaPointCloud pointCloud = tileInfo.getPointCloud();
-            vertexCount.addAndGet((int) pointCloud.getPointCount());
+            vertexCount += (int) pointCloud.getPointCount();
             boundingBox.addBoundingBox(pointCloud.getGaiaBoundingBox());
-        });
+        }
 
-        int vertexLength = vertexCount.get();
+        int vertexLength = vertexCount;
         float[] batchIds = new float[vertexLength];
         float[] positions = new float[vertexLength * 3];
         int[] quantizedPositions = new int[vertexLength * 3];
@@ -73,20 +72,20 @@ public class PointCloudModelV2 implements ContentModel {
         Matrix4d rotationMatrix4d = new Matrix4d(rotationMatrix3d);
 
         //GaiaBoundingBox quantizedVolume = new GaiaBoundingBox();
-        AtomicInteger mainIndex = new AtomicInteger();
-        AtomicInteger positionIndex = new AtomicInteger();
-        AtomicInteger colorIndex = new AtomicInteger();
+        int mainIndex = 0;
+        int positionIndex = 0;
+        int colorIndex = 0;
 
-        tileInfos.forEach((tileInfo) -> {
+        for (TileInfo tileInfo : tileInfos) {
             GaiaPointCloud pointCloud = tileInfo.getPointCloud();
             pointCloud.maximize(true);
 
             List<GaiaLasPoint> gaiaVertex = pointCloud.getLasPoints();
-            gaiaVertex.forEach((vertex) -> {
-                int index = mainIndex.getAndIncrement();
+            for (GaiaLasPoint vertex : gaiaVertex) {
+                int index = mainIndex++;
                 if (index > vertexLength) {
                     log.error("[ERROR] Index out of bound");
-                    return;
+                    continue;
                 }
 
                 batchIds[index] = index;
@@ -100,24 +99,24 @@ public class PointCloudModelV2 implements ContentModel {
                 float y = (float) localPosition.y;
                 float z = (float) localPosition.z;
 
-                positions[positionIndex.getAndIncrement()] = x;
-                positions[positionIndex.getAndIncrement()] = y;
-                positions[positionIndex.getAndIncrement()] = z;
+                positions[positionIndex++] = x;
+                positions[positionIndex++] = y;
+                positions[positionIndex++] = z;
 
                 byte[] color = vertex.getRgb();
                 color[0] = (byte) srgbToLinearByte(signedByteToUnsignedByte(color[0]));
                 color[1] = (byte) srgbToLinearByte(signedByteToUnsignedByte(color[1]));
                 color[2] = (byte) srgbToLinearByte(signedByteToUnsignedByte(color[2]));
-                colors[colorIndex.getAndIncrement()] = color[0];
-                colors[colorIndex.getAndIncrement()] = color[1];
-                colors[colorIndex.getAndIncrement()] = color[2];
-                colors[colorIndex.getAndIncrement()] = -1;
+                colors[colorIndex++] = color[0];
+                colors[colorIndex++] = color[1];
+                colors[colorIndex++] = color[2];
+                colors[colorIndex++] = -1;
 
                 intensity[index] = vertex.getIntensity();
                 classification[index] = vertex.getClassification();
-            });
+            }
             pointCloud.clearPoints();
-        });
+        }
 
         PointCloudBuffer pointCloudBuffer = new PointCloudBuffer();
         pointCloudBuffer.setPositions(positions);

@@ -70,18 +70,18 @@ public class PointCloudGltfWriter extends GltfWriter {
         rootNode.setTranslation(new float[]{(float) rtcCenterOrigin[0], (float) rtcCenterOrigin[2], (float) -rtcCenterOrigin[1]});*/
 
         Double[] rtcCenterOrigin = featureTable.getRtcCenter();
-        double rctCenterX = rtcCenterOrigin[0];
-        double rctCenterY = rtcCenterOrigin[1];
-        double rctCenterZ = rtcCenterOrigin[2];
+        double rtcCenterX = rtcCenterOrigin[0];
+        double rtcCenterY = rtcCenterOrigin[1];
+        double rtcCenterZ = rtcCenterOrigin[2];
 
-        float rtcCenterXBig = (float) Math.floor(rctCenterX);
-        float rtcCenterYBig = (float) Math.floor(rctCenterY);
-        float rtcCenterZBig = (float) Math.floor(rctCenterZ);
+        float rtcCenterXBig = (float) Math.floor(rtcCenterX);
+        float rtcCenterYBig = (float) Math.floor(rtcCenterY);
+        float rtcCenterZBig = (float) Math.floor(rtcCenterZ);
         float[] rtcCenterBigArray = new float[]{rtcCenterXBig, rtcCenterZBig, -rtcCenterYBig,};
 
-        float rtcCenterXSmall = (float) (rctCenterX - rtcCenterXBig);
-        float rtcCenterYSmall = (float) (rctCenterY - rtcCenterYBig);
-        float rtcCenterZSmall = (float) (rctCenterZ - rtcCenterZBig);
+        float rtcCenterXSmall = (float) (rtcCenterX - rtcCenterXBig);
+        float rtcCenterYSmall = (float) (rtcCenterY - rtcCenterYBig);
+        float rtcCenterZSmall = (float) (rtcCenterZ - rtcCenterZBig);
         float[] rtcCenterSmallArray = new float[]{rtcCenterXSmall, rtcCenterZSmall, -rtcCenterYSmall,};
         rootNode.setTranslation(rtcCenterBigArray);
 
@@ -336,9 +336,8 @@ public class PointCloudGltfWriter extends GltfWriter {
 
     protected GltfNodeBuffer initNodeBuffer(PointCloudBuffer pointCloudBuffer) {
         GltfNodeBuffer nodeBuffer = new GltfNodeBuffer();
-        int SHORT_SIZE = 2;
         int paddedPositionsCount = pointCloudBuffer.getPositions().length / 3 * 4;
-        int positionsCapacity = paddedPositionsCount * SHORT_SIZE;
+        int positionsCapacity = paddedPositionsCount * Short.BYTES;
         int colorsCapacity = pointCloudBuffer.getColors().length;
 
         positionsCapacity = padMultiple4(positionsCapacity);

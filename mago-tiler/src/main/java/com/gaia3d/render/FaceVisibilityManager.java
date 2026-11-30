@@ -16,7 +16,6 @@ public final class FaceVisibilityManager {
 
     public static final int BACKGROUND_FACE_CODE = 0xFFFFFFFF;
 
-    private static final int DEFAULT_CLASSIFIED_ID = -1;
 
     private static final int MIN_VISIBLE_INNER_POINTS = 3;
 
@@ -294,114 +293,6 @@ public final class FaceVisibilityManager {
         }
 
         accumulatePixelVisibility(direction, faceCodeBuffer);
-    }
-
-    public void printInnerPointDiagnostics(GaiaScene scene) {
-        if (scene == null) {
-            return;
-        }
-
-        GaiaExtractor extractor = new GaiaExtractor();
-
-        List<GaiaPrimitive> primitives = extractor.extractAllPrimitives(scene);
-
-        if (primitives == null || primitives.isEmpty()) {
-            return;
-        }
-
-        int totalFaces = 0;
-
-        int facesWithVisiblePixels = 0;
-        int facesWithInnerCandidate = 0;
-        int facesVisibleButWithoutInnerCandidate = 0;
-        int facesWithoutVisiblePixels = 0;
-
-        int visibleFaceCameraPairs = 0;
-        int acceptedFaceCameraPairs = 0;
-        int rejectedFaceCameraPairs = 0;
-
-        for (GaiaPrimitive primitive : primitives) {
-            if (primitive == null || primitive.getSurfaces() == null) {
-
-                continue;
-            }
-
-            for (GaiaSurface surface : primitive.getSurfaces()) {
-
-                if (surface == null || surface.getFaces() == null) {
-
-                    continue;
-                }
-
-                for (GaiaFace face : surface.getFaces()) {
-                    if (face == null) {
-                        continue;
-                    }
-
-                    totalFaces++;
-
-                    int faceId = face.getId();
-
-                    boolean hasVisiblePixels = false;
-
-                    boolean hasInnerCandidate = false;
-
-                    for (Map.Entry<CameraDirectionType, FaceVisibilityData> entry : faceVisibilityDataMap.entrySet()) {
-
-                        CameraDirectionType direction = entry.getKey();
-
-                        FaceVisibilityData visibilityData = entry.getValue();
-
-                        int pixelCount = visibilityData.getPixelFaceVisibility(faceId);
-
-                        if (pixelCount <= 0) {
-                            continue;
-                        }
-
-                        hasVisiblePixels = true;
-                        visibleFaceCameraPairs++;
-
-                        if (isInnerPointCameraValid(face, direction)) {
-                            hasInnerCandidate = true;
-                            acceptedFaceCameraPairs++;
-                        } else {
-                            rejectedFaceCameraPairs++;
-                        }
-                    }
-
-                    if (!hasVisiblePixels) {
-                        facesWithoutVisiblePixels++;
-                        continue;
-                    }
-
-                    facesWithVisiblePixels++;
-
-                    if (hasInnerCandidate) {
-                        facesWithInnerCandidate++;
-                    } else {
-                        facesVisibleButWithoutInnerCandidate++;
-                    }
-                }
-            }
-        }
-
-        System.out.println("========== Inner point diagnostics ==========");
-
-        System.out.println("Total faces: " + totalFaces);
-
-        System.out.println("Faces with visible pixels: " + facesWithVisiblePixels);
-
-        System.out.println("Faces with inner candidate: " + facesWithInnerCandidate);
-
-        System.out.println("Faces visible but without inner candidate: " + facesVisibleButWithoutInnerCandidate);
-
-        System.out.println("Faces without visible pixels: " + facesWithoutVisiblePixels);
-
-        System.out.println("Visible face-camera pairs: " + visibleFaceCameraPairs);
-
-        System.out.println("Accepted face-camera pairs: " + acceptedFaceCameraPairs);
-
-        System.out.println("Rejected face-camera pairs: " + rejectedFaceCameraPairs);
     }
 
     private void accumulatePixelVisibility(CameraDirectionType direction, int[] faceCodeBuffer) {

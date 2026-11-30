@@ -17,7 +17,6 @@ import java.io.IOException;
 @SuppressWarnings("ALL")
 @Slf4j
 public class Mago3DTilerMain {
-    private static final String PROGRAM_NAME = "mago-3d-tiler";
 
     public static void main(String[] args) {
         try {
@@ -38,7 +37,7 @@ public class Mago3DTilerMain {
             if (isQuiet) {
                 LoggingConfiguration.setLevel(Level.OFF);
             } else if (isDebug) {
-                LoggingConfiguration.useAsyncAppended = false;
+                LoggingConfiguration.useAsyncAppender = false;
                 LoggingConfiguration.initConsoleLogger("[%p][%d{HH:mm:ss}][%C{2}(%M:%L)]::%message%n");
                 if (hasLogPath) {
                     LoggingConfiguration.initFileLogger("[%p][%d{HH:mm:ss}][%C{2}(%M:%L)]::%message%n", command.getOptionValue(ProcessOptions.LOG_PATH.getLongName()));

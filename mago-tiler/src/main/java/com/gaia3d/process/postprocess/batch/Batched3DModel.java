@@ -35,7 +35,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.UnaryOperator;
 
 @SuppressWarnings("ALL")
@@ -174,37 +173,37 @@ public class Batched3DModel implements ContentModel {
 
         /* BatchTable */
         GaiaBatchTableMap<String, List<String>> batchTableMap = new GaiaBatchTableMap<>();
-        AtomicInteger batchIdIndex = new AtomicInteger(0);
-        tileInfos.forEach((tileInfo) -> {
+        int batchIdIndex = 0;
+        for (TileInfo tileInfo : tileInfos) {
             GaiaAttribute attribute = tileInfo.getScene().getAttribute();
             Map<String, String> attributes = attribute.getAttributes();
             GaiaSet set = tileInfo.getSet();
 
-            String UUID = attribute.getIdentifier().toString();
-            String FileName = attribute.getFileName();
-            String NodeName = attribute.getNodeName();
+            String uuid = attribute.getIdentifier().toString();
+            String fileName = attribute.getFileName();
+            String nodeName = attribute.getNodeName();
 
-            UUID = StringUtils.convertUTF8(UUID);
-            FileName = StringUtils.convertUTF8(FileName);
-            NodeName = StringUtils.convertUTF8(NodeName);
+            uuid = StringUtils.convertUTF8(uuid);
+            fileName = StringUtils.convertUTF8(fileName);
+            nodeName = StringUtils.convertUTF8(nodeName);
 
             batchTableMap.computeIfAbsent("UUID", k -> new ArrayList<>());
 
-            batchTableMap.get("UUID").add(UUID);
+            batchTableMap.get("UUID").add(uuid);
 
             batchTableMap.computeIfAbsent("FileName", k -> new ArrayList<>());
-            batchTableMap.get("FileName").add(FileName);
+            batchTableMap.get("FileName").add(fileName);
 
             batchTableMap.computeIfAbsent("NodeName", k -> new ArrayList<>());
-            batchTableMap.get("NodeName").add(NodeName);
+            batchTableMap.get("NodeName").add(nodeName);
 
             batchTableMap.computeIfAbsent("BatchId", k -> new ArrayList<>());
-            batchTableMap.get("BatchId").add(String.valueOf(batchIdIndex.getAndIncrement()));
+            batchTableMap.get("BatchId").add(String.valueOf(batchIdIndex++));
 
             Map<String, String> utf8Attributes = new LinkedHashMap<>();
             attributes.forEach((key, value) -> utf8Attributes.put(key, StringUtils.convertUTF8(value)));
             GaiaBatchTableMap.addAttributes(batchTableMap, utf8Attributes);
-        });
+        }
         GaiaBatchTableMap.fillRows(batchTableMap);
 
         ObjectMapper objectMapper = new ObjectMapper();

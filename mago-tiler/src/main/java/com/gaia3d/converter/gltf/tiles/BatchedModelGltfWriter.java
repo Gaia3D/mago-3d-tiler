@@ -17,7 +17,6 @@ import de.javagl.jgltf.model.io.v2.GltfAssetV2;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
-import org.lwjgl.opengl.GL20;
 
 import java.io.File;
 import java.io.IOException;
@@ -97,18 +96,18 @@ public class BatchedModelGltfWriter extends GltfWriter {
         initScene(gltf, rootNode);
 
         Double[] rtcCenterOrigin = featureTable.getRtcCenter();
-        double rctCenterX = rtcCenterOrigin[0];
-        double rctCenterY = rtcCenterOrigin[1];
-        double rctCenterZ = rtcCenterOrigin[2];
+        double rtcCenterX = rtcCenterOrigin[0];
+        double rtcCenterY = rtcCenterOrigin[1];
+        double rtcCenterZ = rtcCenterOrigin[2];
 
-        float rtcCenterXBig = (float) Math.floor(rctCenterX);
-        float rtcCenterYBig = (float) Math.floor(rctCenterY);
-        float rtcCenterZBig = (float) Math.floor(rctCenterZ);
+        float rtcCenterXBig = (float) Math.floor(rtcCenterX);
+        float rtcCenterYBig = (float) Math.floor(rtcCenterY);
+        float rtcCenterZBig = (float) Math.floor(rtcCenterZ);
         float[] rtcCenterBigArray = new float[]{rtcCenterXBig, rtcCenterZBig, -rtcCenterYBig,};
 
-        float rtcCenterXSmall = (float) (rctCenterX - rtcCenterXBig);
-        float rtcCenterYSmall = (float) (rctCenterY - rtcCenterYBig);
-        float rtcCenterZSmall = (float) (rctCenterZ - rtcCenterZBig);
+        float rtcCenterXSmall = (float) (rtcCenterX - rtcCenterXBig);
+        float rtcCenterYSmall = (float) (rtcCenterY - rtcCenterYBig);
+        float rtcCenterZSmall = (float) (rtcCenterZ - rtcCenterZBig);
         float[] rtcCenterSmallArray = new float[]{rtcCenterXSmall, rtcCenterZSmall, -rtcCenterYSmall,};
 
         rootNode.setTranslation(rtcCenterBigArray);

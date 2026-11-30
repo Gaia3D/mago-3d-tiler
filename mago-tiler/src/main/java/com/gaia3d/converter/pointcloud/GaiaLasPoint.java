@@ -52,36 +52,6 @@ public class GaiaLasPoint {
                 .build();
     }
 
-    @Deprecated
-    public static GaiaLasPoint fromBytesOld(byte[] bytes) {
-        int index = 0;
-        byte[] positionBytes = new byte[24];
-        System.arraycopy(bytes, index, positionBytes, 0, positionBytes.length);
-        double[] position = BigEndianByteUtils.toDoublesNew(positionBytes);
-        index += positionBytes.length;
-        byte[] rgb = new byte[4];
-        System.arraycopy(bytes, index, rgb, 0, rgb.length);
-        index += rgb.length;
-        byte[] intensityBytes = new byte[2];
-        System.arraycopy(bytes, index, intensityBytes, 0, intensityBytes.length);
-        char intensity = BigEndianByteUtils.toChar(intensityBytes, 0);
-        index += intensityBytes.length;
-        byte[] classificationBytes = new byte[2];
-        System.arraycopy(bytes, index, classificationBytes, 0, classificationBytes.length);
-        short classification = BigEndianByteUtils.toShort(classificationBytes, 0);
-        return GaiaLasPoint.builder()
-                .x(position[0])
-                .y(position[1])
-                .z(position[2])
-                .r(rgb[0])
-                .g(rgb[1])
-                .b(rgb[2])
-                .a(rgb[3])
-                .intensity(intensity)
-                .classification(classification)
-                .build();
-    }
-
     public double[] getPosition() {
         return new double[]{x, y, z};
     }
@@ -98,16 +68,6 @@ public class GaiaLasPoint {
 
     public byte[] getRgb() {
         return new byte[]{r, g, b};
-    }
-
-    public void setRgb(byte[] rgb) {
-        this.r = rgb[0];
-        this.g = rgb[1];
-        this.b = rgb[2];
-    }
-
-    public byte[] getRgba() {
-        return new byte[]{r, g, b, a};
     }
 
     // ByteBuffer.allocateDirect(32)
@@ -128,30 +88,5 @@ public class GaiaLasPoint {
         buf.putShort(classification);
 
         return buf.array();
-    }
-
-    @Deprecated
-    public byte[] toBytesOld() {
-        byte[] bytes = new byte[32];
-        int index = 0;
-        byte[] xBytes = BigEndianByteUtils.fromDouble(x);
-        System.arraycopy(xBytes, 0, bytes, index, xBytes.length);
-        index += xBytes.length;
-        byte[] yBytes = BigEndianByteUtils.fromDouble(y);
-        System.arraycopy(yBytes, 0, bytes, index, yBytes.length);
-        index += yBytes.length;
-        byte[] zBytes = BigEndianByteUtils.fromDouble(z);
-        System.arraycopy(zBytes, 0, bytes, index, zBytes.length);
-        index += zBytes.length;
-        bytes[index++] = r;
-        bytes[index++] = g;
-        bytes[index++] = b;
-        bytes[index++] = a;
-        byte[] intensityBytes = BigEndianByteUtils.fromChar(intensity);
-        System.arraycopy(intensityBytes, 0, bytes, index, intensityBytes.length);
-        index += intensityBytes.length;
-        byte[] classificationBytes = BigEndianByteUtils.fromShort(classification);
-        System.arraycopy(classificationBytes, 0, bytes, index, classificationBytes.length);
-        return bytes;
     }
 }
