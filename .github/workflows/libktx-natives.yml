@@ -72,10 +72,15 @@ jobs:
         run: |
           dnf -y install epel-release
           dnf config-manager --set-enabled powertools
-          dnf -y install git perl gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils cmake java-21-openjdk-devel
+          dnf -y install git perl tar gzip gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils cmake
+          # Temurin, since LWJGL 3.3.6 does not recognize the arm64 platform of the distribution JDK
+          ARCH=$(uname -m); [ "$ARCH" = "x86_64" ] && ARCH=x64
+          curl -fsSL -o /tmp/jdk.tar.gz "https://api.adoptium.net/v3/binary/latest/21/ga/linux/$ARCH/jdk/hotspot/normal/eclipse"
+          mkdir /opt/jdk && tar -xzf /tmp/jdk.tar.gz -C /opt/jdk --strip-components=1
+          echo "/opt/jdk/bin" >> "$GITHUB_PATH"
       - name: Check out this repository
         if: ${{ !matrix.container }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Check out this repository (AlmaLinux)
         if: matrix.container
         run: |
@@ -83,7 +88,7 @@ jobs:
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
       - name: Set up Java
         if: ${{ !matrix.container }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -108,7 +113,10 @@ jobs:
         working-directory: ktx
         run: |
           if [ -f /opt/rh/gcc-toolset-14/enable ]; then source /opt/rh/gcc-toolset-14/enable; fi
-          if [ "$RUNNER_OS" = "Linux" ]; then FLAGS=(-DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"); else FLAGS=(); fi
+          FLAGS=()
+          if [ "$RUNNER_OS" = "Linux" ]; then FLAGS=(-DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"); fi
+          # newer Apple clang rejects the astc-encoder 4.x flag order under -Werror
+          if [ "$RUNNER_OS" = "macOS" ]; then FLAGS=(-DCMAKE_C_FLAGS="-Wno-overriding-option" -DCMAKE_CXX_FLAGS="-Wno-overriding-option"); fi
           cmake -B build $KTX_CMAKE_PARAMS ${{ matrix.cmake }} "${FLAGS[@]}"
           cmake --build build --config Release --parallel --target ktx
           case "$RUNNER_OS" in
