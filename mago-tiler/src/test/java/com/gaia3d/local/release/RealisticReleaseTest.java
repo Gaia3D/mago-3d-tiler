@@ -44,6 +44,24 @@ class RealisticReleaseTest {
         MagoTestConfig.execute(args);
     }
 
+    /**
+     * The extent is below one leaf tile (25 m), so the small-extent photogrammetry tiler (LOD 0 and LOD 1 only) is used.
+     */
+    @Test
+    void realisticSmallExtent() {
+        String path = "R00-Hwangyonggak-mesh-glb";
+        String outputName = path + "-small";
+        String[] args = new String[]{
+                "-i", MagoTestConfig.getInputPath(path).getAbsolutePath(),
+                "-o", MagoTestConfig.getOutputPath(outputName).getAbsolutePath(),
+                "-log", MagoTestConfig.getLogPath(outputName).getAbsolutePath(),
+                "-pg",
+                "-c", "32652",
+                "-rotateX", "90",
+        };
+        MagoTestConfig.execute(args);
+    }
+
     @Test
     void realistic031() {
         String path = "R03-gilcheon-part-obj";

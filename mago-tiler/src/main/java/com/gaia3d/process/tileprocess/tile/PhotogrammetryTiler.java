@@ -867,6 +867,10 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         double distanceFinal = Math.max(distanceBetweenLat, distanceBetweenLon);
 
         double desiredLeafDist = GlobalConstants.REALISTIC_LEAF_TILE_SIZE;
+        if (distanceFinal < desiredLeafDist) {
+            log.info("[Tile][Photogrammetry] Extent {} m is smaller than a leaf tile ({} m), using the small-extent tiler.", distanceFinal, desiredLeafDist);
+            return new SmallPhotogrammetryTiler().run(tileInfos);
+        }
         log.debug("DesiredLeafDist : " + desiredLeafDist);
 
         projectMaxDepthIdx = (int) Math.ceil(HalfEdgeUtils.log2(distanceFinal / desiredLeafDist));
@@ -2223,7 +2227,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         return nodeTMatrix;
     }
 
-    private List<TileInfo> getTileInfosCopy(List<TileInfo> tileInfos, int lod, List<TileInfo> resultTileInfosCopy) {
+    protected List<TileInfo> getTileInfosCopy(List<TileInfo> tileInfos, int lod, List<TileInfo> resultTileInfosCopy) {
         if (resultTileInfosCopy == null) {
             resultTileInfosCopy = new ArrayList<>();
         }
@@ -2245,7 +2249,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         return resultTileInfosCopy;
     }
 
-    private GaiaBoundingBox getCuttingPlanesAndLocalBoundingBox(TileInfo tileInfo,
+    protected GaiaBoundingBox getCuttingPlanesAndLocalBoundingBox(TileInfo tileInfo,
                                                                 int lod,
                                                                 BoundingVolume rootNodeBoundingVolume,
                                                                 int depthIdx,
@@ -2401,7 +2405,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         return resultBBox;
     }
 
-    private GaiaBoundingBox calculateCartographicBoundingBox(GaiaScene gaiaScene, Matrix4d transformMatrix, GaiaBoundingBox resultBoundingBoxLC) {
+    protected GaiaBoundingBox calculateCartographicBoundingBox(GaiaScene gaiaScene, Matrix4d transformMatrix, GaiaBoundingBox resultBoundingBoxLC) {
 //        GaiaScene gaiaSceneCut = HalfEdgeUtils.gaiaSceneFromHalfEdgeScene(halfEdgeScene);
         GaiaBoundingBox boundingBoxCutLC = gaiaScene.updateBoundingBox();
         resultBoundingBoxLC.set(boundingBoxCutLC);
