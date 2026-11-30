@@ -137,7 +137,7 @@ jobs:
           # the search finds the decoder in the LWJGL build, so not finding it in ours means it is gone
           mkdir reference && (cd reference && jar xf "../lwjgl-ktx-$LWJGL_VERSION-natives-${{ matrix.classifier }}.jar")
           java -cp "$CP" .github/libktx/LibktxCheck.java "$(find reference -name '*ktx.*' ! -name '*.sha1' | head -1)" --reference
-          java -cp "$CP" .github/libktx/LibktxCheck.java "$LIB"
+          java -Dorg.lwjgl.util.Debug=true -Dorg.lwjgl.util.DebugLoader=true -cp "$CP" .github/libktx/LibktxCheck.java "$LIB"
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
