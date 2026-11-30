@@ -11,7 +11,6 @@ import java.util.Arrays;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 @Tag("default")
 class Ktx2TextureEncoderTest {
@@ -19,7 +18,6 @@ class Ktx2TextureEncoderTest {
 
     @Test
     void encodesEtc1sWithAFullMipChain() {
-        assumeTrue(Ktx2TextureEncoder.isRuntimeSupported(), "libktx needs msvcp140 14.40+ on Windows");
         BufferedImage image = new BufferedImage(64, 32, BufferedImage.TYPE_INT_RGB);
         for (int x = 0; x < 64; x++) {
             for (int y = 0; y < 32; y++) {
@@ -35,15 +33,6 @@ class Ktx2TextureEncoderTest {
         assertEquals(32, header.getInt(24));
         assertEquals(7, header.getInt(40)); // 64x32 .. 1x1
         assertEquals(1, header.getInt(44)); // supercompression BasisLZ (ETC1S)
-    }
-
-    @Test
-    void readsTheJdkRuntimeVersionOnWindows() {
-        java.nio.file.Path runtime = java.nio.file.Path.of(System.getProperty("java.home"), "bin", "msvcp140.dll");
-        assumeTrue(java.nio.file.Files.isRegularFile(runtime));
-        int[] version = Ktx2TextureEncoder.readFileVersion(runtime);
-        assertNotNull(version);
-        assertEquals(14, version[0]);
     }
 
     @Test

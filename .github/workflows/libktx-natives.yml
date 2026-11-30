@@ -72,10 +72,10 @@ jobs:
         run: |
           dnf -y install epel-release
           dnf config-manager --set-enabled powertools
-          dnf -y install git perl gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils cmake java-21-openjdk-devel
+          dnf -y install git perl gcc-toolset-14-gcc gcc-toolset-14-gcc-c++ gcc-toolset-14-binutils cmake
       - name: Check out this repository
         if: ${{ !matrix.container }}
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
       - name: Check out this repository (AlmaLinux)
         if: matrix.container
         run: |
@@ -83,7 +83,7 @@ jobs:
           git clone --depth 1 --branch "${GITHUB_REF_NAME}" "https://github.com/${GITHUB_REPOSITORY}.git" .
       - name: Set up Java
         if: ${{ !matrix.container }}
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '21'
@@ -108,7 +108,10 @@ jobs:
         working-directory: ktx
         run: |
           if [ -f /opt/rh/gcc-toolset-14/enable ]; then source /opt/rh/gcc-toolset-14/enable; fi
-          if [ "$RUNNER_OS" = "Linux" ]; then FLAGS=(-DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"); else FLAGS=(); fi
+          FLAGS=()
+          if [ "$RUNNER_OS" = "Linux" ]; then FLAGS=(-DCMAKE_C_FLAGS="-U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0"); fi
+          # newer Apple clang rejects the astc-encoder 4.x flag order under -Werror
+          if [ "$RUNNER_OS" = "macOS" ]; then FLAGS=(-DCMAKE_C_FLAGS="-Wno-overriding-option" -DCMAKE_CXX_FLAGS="-Wno-overriding-option"); fi
           cmake -B build $KTX_CMAKE_PARAMS ${{ matrix.cmake }} "${FLAGS[@]}"
           cmake --build build --config Release --parallel --target ktx
           case "$RUNNER_OS" in
@@ -118,20 +121,39 @@ jobs:
           mkdir -p "../natives/${{ matrix.resource }}/org/lwjgl/ktx"
           cp "${{ matrix.built }}" "../natives/${{ matrix.resource }}/org/lwjgl/ktx/${{ matrix.library }}"
       - name: Check
-        run: |
-          LIB="natives/${{ matrix.resource }}/org/lwjgl/ktx/${{ matrix.library }}"
-          for artifact in "lwjgl/$LWJGL_VERSION/lwjgl-$LWJGL_VERSION.jar" "lwjgl/$LWJGL_VERSION/lwjgl-$LWJGL_VERSION-natives-${{ matrix.classifier }}.jar" \
-                          "lwjgl-ktx/$LWJGL_VERSION/lwjgl-ktx-$LWJGL_VERSION.jar" "lwjgl-ktx/$LWJGL_VERSION/lwjgl-ktx-$LWJGL_VERSION-natives-${{ matrix.classifier }}.jar"; do
-            curl -fsSL -o "$(basename "$artifact")" "$MAVEN/$artifact"
-          done
-          SEP=":"; if [ "$RUNNER_OS" = "Windows" ]; then SEP=";"; fi
-          CP="lwjgl-$LWJGL_VERSION.jar${SEP}lwjgl-$LWJGL_VERSION-natives-${{ matrix.classifier }}.jar${SEP}lwjgl-ktx-$LWJGL_VERSION.jar"
-          # the search finds the decoder in the LWJGL build, so not finding it in ours means it is gone
-          mkdir reference && (cd reference && jar xf "../lwjgl-ktx-$LWJGL_VERSION-natives-${{ matrix.classifier }}.jar")
-          java -cp "$CP" .github/libktx/LibktxCheck.java "$(find reference -name '*ktx.*' ! -name '*.sha1' | head -1)" --reference
-          java -cp "$CP" .github/libktx/LibktxCheck.java "$LIB"
+        # the Linux builds are checked on the runner in the check-linux job: they are built on glibc 2.28 for
+        # compatibility, but the LWJGL 3.3.6 arm64 natives the check loads need a newer one
+        if: ${{ !matrix.container }}
+        run: bash .github/libktx/check.sh ${{ matrix.classifier }} "natives/${{ matrix.resource }}/org/lwjgl/ktx/${{ matrix.library }}"
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: libktx-${{ matrix.classifier }}
           path: natives/
+
+  check-linux:
+    name: check ${{ matrix.classifier }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - classifier: linux
+            runner: ubuntu-latest
+            resource: linux/x64
+          - classifier: linux-arm64
+            runner: ubuntu-24.04-arm
+            resource: linux/arm64
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@v4
+        with:
+          name: libktx-${{ matrix.classifier }}
+          path: natives/
+      - name: Check
+        run: bash .github/libktx/check.sh ${{ matrix.classifier }} "natives/${{ matrix.resource }}/org/lwjgl/ktx/libmago-ktx.so"

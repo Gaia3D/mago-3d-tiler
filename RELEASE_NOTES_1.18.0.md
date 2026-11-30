@@ -73,4 +73,6 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 ## [Dependencies]
 
 - Removed `lwjgl-glfw`; declared Jackson 2.19.0, commons-io 2.19.0 and commons-text 1.13.0.
-- THIRD-PARTY-NOTICES lists the KTX-Software sub-components, the Ericsson ETC decoder compiled into libktx (not called by mago-3d-tiler) and the DuckDB/SQLite natives.
+- libktx is built from KTX-Software v4.3.2 without the Ericsson ETC decoder, whose license is not open source, instead of the LWJGL build. The Windows build links the C++ runtime statically, so `--textureCompression ktx2` also works on JDKs with an older `msvcp140.dll`, which crashed the LWJGL build and turned KTX2 off.
+- mago-common and mago-io are licensed under MPL 2.0 like mago-3d-tiler (were Apache 2.0).
+- THIRD-PARTY-NOTICES lists the KTX-Software sub-components and the DuckDB/SQLite natives.

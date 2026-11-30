@@ -47,13 +47,16 @@ The LWJGL artifacts contain native binaries that do not ship license files in th
 Their license texts are included in [`licenses/lwjgl/`](licenses/lwjgl) and in the executable JAR
 under `META-INF/third-party/lwjgl/`.
 
+libktx is not taken from LWJGL: it is built from KTX-Software v4.3.2 without the Ericsson ETC decoder
+(`lib/etcdec.cxx`, which is not under an open source license) by
+[`.github/workflows/libktx-natives.yml`](.github/workflows/libktx-natives.yml) and bundled as `mago-ktx`.
+
 | Component | License | License file |
 |---|---|---|
 | LWJGL 3 — Copyright (c) 2012-present Lightweight Java Game Library | BSD 3-Clause | `LICENSE.md` |
 | Open Asset Import Library (assimp) — Copyright (c) 2006-2016, assimp team | BSD 3-Clause | `assimp_license.txt` |
 | Draco (bundled with the assimp natives) — Copyright Google LLC | Apache License 2.0 | `draco_license.txt` |
 | KTX-Software — Copyright (c) The Khronos Group Inc., including Basis Universal (Binomial LLC, Apache License 2.0), astc-encoder (Arm Limited, Apache License 2.0) and Zstandard (Meta Platforms, Inc., BSD 3-Clause) | Apache License 2.0 | `ktx_license.txt` |
-| ETC texture decoder (`etcdec.cxx`, compiled into libktx v4.3.2 on every platform; only used by `ktxTexture_GLUpload`, which mago-3d-tiler does not call) — Copyright Telefonaktiebolaget LM Ericsson | Ericsson Texture Compression Codec Software License Agreement (not open source: use limited to compression/decompression under the OpenGL, OpenGL ES and WebGL specifications, binary redistribution permitted, not for mission-critical systems) | `etcdec_license.txt` |
 | OpenGL registry — Copyright (c) The Khronos Group Inc. | MIT-style | `khronos_license.txt` |
 | stb — Sean Barrett | MIT or Public Domain | `stb_license.txt` |
 | libffi — Copyright (c) Anthony Green, Red Hat, Inc. and others | MIT | `libffi_license.txt` |

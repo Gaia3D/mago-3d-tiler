@@ -27,8 +27,9 @@ dependencies {
     implementation "com.github.mreutegg:laszip4j:0.17"
 
     // LWJGL natives for every platform the jar and the Docker image (amd64, arm64) run on
+    // (libktx is built without the Ericsson ETC decoder and bundled as mago-ktx in src/main/resources, see .github/workflows/libktx-natives.yml)
     ["linux", "linux-arm64", "macos", "macos-arm64", "windows"].each { platform ->
-        ["lwjgl", "lwjgl-assimp", "lwjgl-opengl", "lwjgl-stb", "lwjgl-ktx"].each { module ->
+        ["lwjgl", "lwjgl-assimp", "lwjgl-opengl", "lwjgl-stb"].each { module ->
             runtimeOnly "org.lwjgl:$module::natives-$platform"
         }
     }

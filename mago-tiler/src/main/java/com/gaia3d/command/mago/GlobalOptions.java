@@ -391,10 +391,6 @@ public class GlobalOptions {
         } else {
             instance.setTextureCompression(TextureCompression.NONE);
         }
-        if (instance.textureCompression == TextureCompression.KTX2 && !com.gaia3d.converter.gltf.Ktx2TextureEncoder.isRuntimeSupported()) {
-            log.warn("[WARN] KTX2 disabled: this JDK ships msvcp140.dll older than 14.40, which crashes libktx on Windows. Use JDK 25.");
-            instance.setTextureCompression(TextureCompression.NONE);
-        }
 
         /* Point Cloud Options */
         instance.setMaximumPointPerTile(command.hasOption(ProcessOptions.MAX_POINTS.getLongName()) ? Integer.parseInt(command.getOptionValue(ProcessOptions.MAX_POINTS.getLongName())) : GlobalConstants.DEFAULT_POINT_PER_TILE);
