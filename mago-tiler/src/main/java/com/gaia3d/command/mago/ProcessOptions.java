@@ -11,6 +11,7 @@ public enum ProcessOptions {
     QUIET("quiet", "q", false, false, "Quiet mode/Silent mode"),
     LEAVE_TEMP("leaveTemp", "lt", false, false, "Leave temporary files"),
     MERGE("merge", "m", false, false, "Merge tileset.json files"),
+    MULTI_THREAD_COUNT("multiThreadCount", "mc", true, false, "Set the thread count for pre/post-processing and the photogrammetry stages \n(default: half of the CPU cores, at most 3)"),
 
     /* Path Options */
     INPUT_PATH("input", "i", true, true, "[Required] Input directory path"),
@@ -87,7 +88,6 @@ public enum ProcessOptions {
     IMPLICIT_SUBTREE_LEVELS("implicitSubtreeLevels", "isl", true, false, "[Experimental] Implicit tiling subtree levels \n(default: 4)"),
 
     /* Deprecated Options */
-    MULTI_THREAD_COUNT("multiThreadCount", "mc", true, false, "[Deprecated] set thread count"),
     DEBUG_GLB("glb", "glb", false, false, "[Deprecated] Create glb file with B3DM."),
     IGNORE_TEXTURES("ignoreTextures", "igtx", false, false, "[Deprecated] Ignore diffuse textures. "),
     MESH_QUANTIZATION("quantize", "qt", false, false, "[Deprecated] Same as '--meshCompression quantize'."),

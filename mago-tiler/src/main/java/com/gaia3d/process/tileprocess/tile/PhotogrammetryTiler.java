@@ -25,10 +25,14 @@ import com.gaia3d.basic.types.LevelOfDetail;
 import com.gaia3d.basic.types.TextureType;
 import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.command.mago.GlobalOptions;
+import com.gaia3d.command.mago.ProcessOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.PhotogrammetryBatcher;
 import com.gaia3d.process.tileprocess.Tiler;
 import com.gaia3d.process.tileprocess.multithread.CutAndScissorMTV2;
+import com.gaia3d.process.tileprocess.multithread.IntegralDecimateMT;
+import com.gaia3d.process.tileprocess.multithread.IntegralReMeshMT;
+import com.gaia3d.process.tileprocess.multithread.LeafSceneDecimatorMT;
 import com.gaia3d.process.tileprocess.tile.tileset.Tileset;
 import com.gaia3d.process.tileprocess.tile.tileset.TilesetV2;
 import com.gaia3d.process.tileprocess.tile.tileset.asset.AssetV1;
@@ -41,6 +45,7 @@ import com.gaia3d.render.MagoReTextureByObliqueCamera;
 import com.gaia3d.util.GlobeUtils;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.cli.CommandLine;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3i;
@@ -103,31 +108,24 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         mapLodToTileInfos.get(lod).add(tileInfo);
     }
 
-    public boolean integralReMeshScenesMagoGLST(List<TileInfo> tileInfos,
-                                                int lod,
-                                                int nodeDepth,
-                                                Node rootNode,
-                                                int maxDepth,
-                                                DecimateParameters decimateParameters,
-                                                double pixelsForMeter,
-                                                double screenPixelsForMeter,
-                                                ReMeshParameters reMeshParams) {
-        // 1rst, find all tileInfos that intersects with the node
-        log.info("Creating reMesh nodes for nodeDepth : " + nodeDepth + " of maxDepth : " + maxDepth);
-        List<Node> nodes = new ArrayList<>();
-        List<Node> intersectedNodes = new ArrayList<>();
+    /**
+     * Thread count for a photogrammetry stage: the '--multiThreadCount' value when it is given, otherwise the stage default.
+     */
+    protected int getStageThreadCount(int defaultThreadCount) {
+        CommandLine commandLine = globalOptions.getCommandLine();
+        if (commandLine != null && commandLine.hasOption(ProcessOptions.MULTI_THREAD_COUNT.getLongName())) {
+            return Math.max(1, globalOptions.getMultiThreadCount());
+        }
+        return defaultThreadCount;
+    }
 
-        List<TileInfo> tileInfosOfNode = new ArrayList<>();
-        boolean makeVerticalSkirt = true;
-        boolean cellSizeGreaterThanTileInfosBBox = false;
-
-        // ReMeshParameters
-        GaiaBoundingBox rootNodeBBoxLC = rootNode.calculateLocalBoundingBox();
-        Matrix4d rootTransformMatrix = getNodeTransformMatrix(rootNode);
-        Matrix4d rootTransformMatrixInverse = new Matrix4d(rootTransformMatrix);
-        rootTransformMatrixInverse.invert();
-
+    /**
+     * Assigns every tileInfo to the node of the given depth that contains the center of its cartographic bounding box.
+     * The nodes are returned sorted by node code so that the processing order does not depend on hashing.
+     */
+    private Map<Node, List<TileInfo>> mapTileInfosToNodesByCenter(List<TileInfo> tileInfos, Node rootNode, int nodeDepth) {
         Map<Node, List<TileInfo>> nodeTileInfosMap = new HashMap<>();
+        List<Node> intersectedNodes = new ArrayList<>();
         for (TileInfo tileInfo : tileInfos) {
             GaiaBoundingBox cartographicBBox = tileInfo.getCartographicBBox();
             if (cartographicBBox == null) {
@@ -135,128 +133,149 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
                 continue;
             }
 
+            // the intersection between node and tileInfo must be between node and the cartographic center of tileInfo
             intersectedNodes.clear();
-            //*************************************************************************************************************************************
-            // in integral-reMesh, the intersection between node and tileInfo must be between node and the cartographicCenterDegree of tileInfo
             Vector3d cartographicCenterDegree = cartographicBBox.getCenter();
             rootNode.getIntersectedNodesAsOctree(cartographicCenterDegree, nodeDepth, intersectedNodes);
-            //*************************************************************************************************************************************
-
-            int intersectedNodesCount = intersectedNodes.size();
-            for (int i = 0; i < intersectedNodesCount; i++) {
-                Node node = intersectedNodes.get(i);
+            for (Node node : intersectedNodes) {
                 if (node.getDepth() != nodeDepth) {
                     continue;
                 }
-                List<TileInfo> tileInfosOfNodeList = nodeTileInfosMap.computeIfAbsent(node, k -> new ArrayList<>());
-                tileInfosOfNodeList.add(tileInfo);
+                nodeTileInfosMap.computeIfAbsent(node, k -> new ArrayList<>()).add(tileInfo);
             }
         }
 
-        // Re mesh by vertex clustering************************************************************************
+        List<Node> nodes = new ArrayList<>(nodeTileInfosMap.keySet());
+        nodes.sort(Comparator.comparing(Node::getNodeCode, Comparator.nullsLast(Comparator.naturalOrder())));
+        Map<Node, List<TileInfo>> sortedMap = new LinkedHashMap<>();
+        for (Node node : nodes) {
+            sortedMap.put(node, nodeTileInfosMap.get(node));
+        }
+        return sortedMap;
+    }
+
+    private List<SceneInfo> createSceneInfosForNode(List<TileInfo> tileInfosOfNode, Matrix4d rootTransformMatrixInverse) {
+        List<SceneInfo> sceneInfos = new ArrayList<>(tileInfosOfNode.size());
+        for (TileInfo tileInfo : tileInfosOfNode) {
+            if (tileInfo == null || tileInfo.getTempPath() == null || tileInfo.getTileTransformInfo() == null || tileInfo.getTileTransformInfo().getPosition() == null) {
+                continue;
+            }
+            Vector3d geoCoordPosition = tileInfo.getTileTransformInfo().getPosition();
+            Vector3d posWC = GlobeUtils.geographicToCartesianWgs84(geoCoordPosition);
+
+            SceneInfo sceneInfo = new SceneInfo();
+            sceneInfo.setScenePath(tileInfo.getTempPath().toString());
+            sceneInfo.setTransformMatrix(GlobeUtils.transformMatrixAtCartesianPointWgs84(posWC));
+            sceneInfo.setScenePosLC(rootTransformMatrixInverse.transformPosition(posWC, new Vector3d()));
+            sceneInfos.add(sceneInfo);
+        }
+        return sceneInfos;
+    }
+
+    private Matrix4d getNodeTransformMatrixCopy(Node node) {
+        Matrix4d nodeTMatrix = node.getTransformMatrix();
+        if (nodeTMatrix != null) {
+            return new Matrix4d(nodeTMatrix);
+        }
+        return getNodeTransformMatrix(node);
+    }
+
+    public boolean integralReMeshScenesMagoGLMT(List<TileInfo> tileInfos, int lod, int nodeDepth, Node rootNode, int maxDepth, DecimateParameters decimateParameters, double pixelsForMeter, double screenPixelsForMeter, ReMeshParameters reMeshParams) {
+        log.info("Creating reMesh nodes for nodeDepth : " + nodeDepth + " of maxDepth : " + maxDepth);
+        GaiaBoundingBox rootNodeBBoxLC = rootNode.calculateLocalBoundingBox();
+        Matrix4d rootTransformMatrixInverse = new Matrix4d(getNodeTransformMatrix(rootNode)).invert();
+        Map<Node, List<TileInfo>> nodeTileInfosMap = mapTileInfosToNodesByCenter(tileInfos, rootNode, nodeDepth);
+
+        // the maxSize is for rootNode that has maxDepth, so the maxSize of lod is maxSize / 2^(maxDepth - lod)
         double maxSize = rootNodeBBoxLC.getMaxSize();
-        // the maxSize is for rootNode that has maxDepth
-        // so, the maxSize rof lod is maxSize / Math.pow(2, maxDepth - lod);
         if (lod > 0) {
             maxSize = maxSize / Math.pow(2, maxDepth - lod);
         }
-
-        // ifc round bridge settings
         double texturePixelSize = maxSize / 512.0;
-        double texturePixelsForMeter = 1.0 / texturePixelSize;
+        reMeshParams.setTexturePixelsForMeter(1.0 / texturePixelSize);
+        reMeshParams.setCellGrid(createReMeshCellGridForLod(lod, maxDepth, rootNodeBBoxLC, tileInfos));
 
-        CellGrid3D cellGrid = createReMeshCellGridForLod(lod, maxDepth, rootNodeBBoxLC, tileInfos);
-        reMeshParams.setTexturePixelsForMeter(texturePixelsForMeter);
-        reMeshParams.setCellGrid(cellGrid);
-        // End reMeshParameters
-
-        nodes = new ArrayList<>(nodeTileInfosMap.keySet());
-
-        int nodesCount = nodes.size();
-        for (int i = 0; i < nodesCount; i++) {
-            tileInfosOfNode.clear();
-            Node node = nodes.get(i);
-
-            tileInfosOfNode = nodeTileInfosMap.get(node);
-
-            int tileInfosOfNodeCount = tileInfosOfNode.size();
-            if (tileInfosOfNodeCount == 0) {
+        List<IntegralReMeshMT.NodeJob> jobs = new ArrayList<>();
+        int nodeIdx = 0;
+        for (Map.Entry<Node, List<TileInfo>> entry : nodeTileInfosMap.entrySet()) {
+            int order = nodeIdx++;
+            Node node = entry.getKey();
+            List<TileInfo> tileInfosOfNode = entry.getValue();
+            if (tileInfosOfNode == null || tileInfosOfNode.isEmpty()) {
                 continue;
             }
-
             node.setRefine(Node.RefineType.REPLACE);
 
-            // create sceneInfos
-            List<SceneInfo> sceneInfos = new ArrayList<>();
-            for (int j = 0; j < tileInfosOfNodeCount; j++) {
-                TileInfo tileInfo = tileInfosOfNode.get(j);
-                SceneInfo sceneInfo = new SceneInfo();
-                sceneInfo.setScenePath(tileInfo.getTempPath().toString());
-                TileTransformInfo tileTransformInfo = tileInfo.getTileTransformInfo();
-                Vector3d geoCoordPosition = tileTransformInfo.getPosition();
-                Vector3d posWC = GlobeUtils.geographicToCartesianWgs84(geoCoordPosition);
-                Matrix4d transformMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(posWC);
-                sceneInfo.setTransformMatrix(transformMatrix);
-
-                // for remeshParams***************************************************************************************
-                Vector3d geoCoordCenter = tileInfo.getTileTransformInfo().getPosition(); // use TileTransformInfo position instead of KmlInfo position
-                Vector3d scenePosWC = GlobeUtils.geographicToCartesianWgs84(geoCoordCenter);
-                Vector4d scenePosLC4d = new Vector4d(scenePosWC.x, scenePosWC.y, scenePosWC.z, 1.0);
-                scenePosLC4d = rootTransformMatrixInverse.transform(scenePosLC4d);
-                Vector3d scenePosLC = new Vector3d(scenePosLC4d.x, scenePosLC4d.y, scenePosLC4d.z);
-
-                sceneInfo.setScenePosLC(scenePosLC);
-
-                sceneInfos.add(sceneInfo);
+            List<SceneInfo> sceneInfos = createSceneInfosForNode(tileInfosOfNode, rootTransformMatrixInverse);
+            if (sceneInfos.isEmpty()) {
+                log.error("No valid SceneInfo found. node={}", node.getNodeCode());
+                continue;
             }
+            GaiaBoundingBox nodeBBoxLC = node.calculateLocalBoundingBox();
+            if (nodeBBoxLC == null) {
+                log.error("Node local bounding box is null. node={}", node.getNodeCode());
+                continue;
+            }
+            String nodeName = "node_L_" + nodeDepth + "_LOD_" + lod + "_" + node.getNodeCode();
+            jobs.add(new IntegralReMeshMT.NodeJob(order, node, sceneInfos, nodeBBoxLC, getNodeTransformMatrixCopy(node), 512, globalOptions.getOutputPath(), nodeName, lod));
+        }
 
+        IntegralReMeshMT integralReMeshMT = new IntegralReMeshMT(getStageThreadCount(4));
+        integralReMeshMT.process(jobs, reMeshParams, result -> consumeIntegralResult(result.node(), result.halfEdgeScene(), lod, nodeDepth, result.order()));
+        return false;
+    }
+
+    public boolean integralDecimateScenesMagoGLMT(List<TileInfo> tileInfos, int lod, int nodeDepth, Node rootNode, int maxDepth, DecimateParameters decimateParameters, ReMeshParameters reMeshParams, double screenPixelsForMeter) {
+        log.info("Creating netSurface nodes for nodeDepth : " + nodeDepth + " of maxDepth : " + maxDepth);
+        Matrix4d rootTransformMatrixInverse = new Matrix4d(getNodeTransformMatrix(rootNode)).invert();
+        Map<Node, List<TileInfo>> nodeTileInfosMap = mapTileInfosToNodesByCenter(tileInfos, rootNode, nodeDepth);
+
+        List<IntegralDecimateMT.NodeJob> jobs = new ArrayList<>();
+        int nodeIdx = 0;
+        int nodesCount = nodeTileInfosMap.size();
+        for (Map.Entry<Node, List<TileInfo>> entry : nodeTileInfosMap.entrySet()) {
+            int order = nodeIdx++;
+            Node node = entry.getKey();
+            List<TileInfo> tileInfosOfNode = entry.getValue();
+            if (tileInfosOfNode == null || tileInfosOfNode.isEmpty()) {
+                continue;
+            }
+            node.setRefine(Node.RefineType.REPLACE);
+
+            List<SceneInfo> sceneInfos = createSceneInfosForNode(tileInfosOfNode, rootTransformMatrixInverse);
             if (sceneInfos.isEmpty()) {
                 log.error("[ERROR] Error : sceneInfos is empty.");
                 continue;
             }
-
-            Vector3d nodeCenterGeoCoordRad = node.getBoundingVolume().calcCenter();
-            Vector3d nodeCenterGeoCoordDeg = new Vector3d(Math.toDegrees(nodeCenterGeoCoordRad.x), Math.toDegrees(nodeCenterGeoCoordRad.y), nodeCenterGeoCoordRad.z);
-            Vector3d nodePosWC = GlobeUtils.geographicToCartesianWgs84(nodeCenterGeoCoordDeg);
-            Matrix4d nodeTMatrix = node.getTransformMatrix();
-            if (nodeTMatrix == null) {
-                nodeTMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(nodePosWC);
-            }
             GaiaBoundingBox nodeBBoxLC = node.calculateLocalBoundingBox();
-
-            log.debug("nodeCode : " + node.getNodeCode() + " currNodeIdx : " + i + " / " + nodesCount);
-            int maxScreenSize = 512;
-
-            List<HalfEdgeScene> resultHalfEdgeScenes = new ArrayList<>();
-            String outputPathString = globalOptions.getOutputPath();
-            String tempPath = globalOptions.getTempPath();
-            String nodeName = "node_L_" + nodeDepth + "_" + i;
-
-            MagoReTextureByObliqueCamera magoReTextureByObliqueCamera = new MagoReTextureByObliqueCamera();
-            magoReTextureByObliqueCamera.integralReMeshByObliqueCameraV2(sceneInfos,
-                    resultHalfEdgeScenes,
-                    reMeshParams,
-                    nodeBBoxLC,
-                    nodeTMatrix,
-                    maxScreenSize,
-                    outputPathString,
-                    nodeName,
-                    lod,
-                    node);
-            //************************************************************************************************************************************************
-            if (resultHalfEdgeScenes.isEmpty()) {
-                log.info("IntegralReMesh resultHalfEdgeScenes is empty.");
-                continue;
-            }
-
-            HalfEdgeScene halfEdgeScene = resultHalfEdgeScenes.get(0);
-            GaiaScene gaiaScene = HalfEdgeUtils.gaiaSceneFromHalfEdgeScene(halfEdgeScene);
-            makeContentsForNode(node, gaiaScene, lod, nodeDepth, i);
+            log.info("nodeCode : " + node.getNodeCode() + " currNodeIdx : " + order + " / " + nodesCount);
+            String nodeName = "node_L_" + nodeDepth + "_" + order;
+            jobs.add(new IntegralDecimateMT.NodeJob(order, node, sceneInfos, nodeBBoxLC, getNodeTransformMatrixCopy(node), 512, globalOptions.getOutputPath(), nodeName, lod));
         }
 
-        return cellSizeGreaterThanTileInfosBBox;
+        IntegralDecimateMT integralDecimateMT = new IntegralDecimateMT(getStageThreadCount(4));
+        integralDecimateMT.process(jobs, decimateParameters, reMeshParams, result -> consumeIntegralResult(result.node(), result.halfEdgeScene(), lod, nodeDepth, result.order()));
+        return false;
     }
 
+    /**
+     * Runs in the caller thread: converts a worker result into node contents and releases its half-edge data.
+     */
+    private void consumeIntegralResult(Node node, HalfEdgeScene halfEdgeScene, int lod, int nodeDepth, int order) {
+        if (node == null || halfEdgeScene == null) {
+            return;
+        }
+        try {
+            GaiaScene gaiaScene = HalfEdgeUtils.gaiaSceneFromHalfEdgeScene(halfEdgeScene);
+            if (gaiaScene == null) {
+                log.warn("Could not create GaiaScene. node={}", node.getNodeCode());
+                return;
+            }
+            makeContentsForNode(node, gaiaScene, lod, nodeDepth, order);
+        } finally {
+            halfEdgeScene.deleteObjects();
+        }
+    }
 
     protected void createNetSurfaceNodesMagoGL(Node rootNode,
                                                List<TileInfo> tileInfos,
@@ -879,17 +898,24 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         int lod = 0;
         List<TileInfo> tileInfosCopy = this.getTileInfosCopy(tileInfos, lod, null);
 
+        // decimate the leaf scenes in place (temp files) before cutting them
+        DecimateParameters leafDecimateParameters = new DecimateParameters();
+        leafDecimateParameters.setByLod(0);
+        leafDecimateParameters.getWeldingParameters().setCheckTexCoords(true);
+        new LeafSceneDecimatorMT(getStageThreadCount(3)).decimateLeaf(tileInfosCopy, leafDecimateParameters);
+
+        int multiThreadCount = globalOptions.getMultiThreadCount();
+
         // current depth.
         GaiaBoundingBox rootNodeBBoxLC = root.calculateLocalBoundingBox();
         int currDepth = projectMaxDepthIdx - lod;
         Map<Node, List<TileInfo>> nodeTileInfoMap = new HashMap<>();
-        CutAndScissorMTV2 cutAndScissorMTV2 = new CutAndScissorMTV2(3);
+        CutAndScissorMTV2 cutAndScissorMTV2 = new CutAndScissorMTV2(getStageThreadCount(3));
         CutAndScissorMTV2.CutAndScissorResult cutScissorResult = cutAndScissorMTV2.apply(tileInfosCopy, root, projectMaxDepthIdx, rootNodeBBoxLC);
         mapLodToTileInfos = cutScissorResult.tileInfosByLod();
         Map<Integer, CutAndScissorMTV2.LodBoundaryAnchors> boundaryAnchorsByLod = cutScissorResult.boundaryAnchorsByLod();
         List<TileInfo> cuttedTileInfos = mapLodToTileInfos.get(lod);
-        integralLeafScenesMT(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, 4); // 4 threads
-        //integralLeafScenesST(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx);
+        integralLeafScenesMT(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, multiThreadCount);
         /* End lod 0 processes */
 
         DecimateParameters decimateParameters = new DecimateParameters();
@@ -906,10 +932,10 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
                 decimateParameters.setBasicValues(2.0, 0.02, 0.1, 36.0, 1000000, 1, 0.01);
                 screenPixelsForMeter = screenPixelsForMeterLod1;
             } else if (d == 1) {
-                decimateParameters.setBasicValues(10.0, 0.001, 0.9, 40.0, 1000000, 5, 0.02);
+                decimateParameters.setBasicValues(10.0, 0.001, 2.0, 40.0, 1000000, 5, 0.02);
                 screenPixelsForMeter = screenPixelsForMeterLod1;
             } else if (d == 2) {
-                decimateParameters.setBasicValues(12.0, 0.001, 0.9, 40.0, 1000000, 5, 0.02);
+                decimateParameters.setBasicValues(12.0, 0.001, 3.0, 40.0, 1000000, 5, 0.02);
                 screenPixelsForMeter = screenPixelsForMeterLod1 / 2.0;
             } else {
                 decimateParameters.setBasicValues(10.0, 0.008, 1.0, 36.0, 1000000, 5, 0.02);
@@ -921,7 +947,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
             currDepth = projectMaxDepthIdx - lod;
             cuttedTileInfos.clear();
             cuttedTileInfos = mapLodToTileInfos.get(lod);
-            if (integralDecimateScenesMagoGLST(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, decimateParameters, reMeshParamsLod2Lod3, screenPixelsForMeter)) {
+            if (integralDecimateScenesMagoGLMT(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, decimateParameters, reMeshParamsLod2Lod3, screenPixelsForMeter)) {
                 break;
             }
 
@@ -981,7 +1007,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
 
             cuttedTileInfos.clear();
             cuttedTileInfos = mapLodToTileInfos.get(lod);
-            if (integralReMeshScenesMagoGLST(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, decimateParameters, pixelsForMeter, screenPixelsForMeter, reMeshParams)) {
+            if (integralReMeshScenesMagoGLMT(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, decimateParameters, pixelsForMeter, screenPixelsForMeter, reMeshParams)) {
                 break;
             }
 
@@ -1057,183 +1083,6 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         tileset.setGeometricError(rootGeometricError);
         tileset.setRoot(root);
         return tileset;
-    }
-
-    public boolean integralDecimateScenesMagoGLST(List<TileInfo> tileInfos,
-                                                  int lod,
-                                                  int nodeDepth,
-                                                  Node rootNode,
-                                                  int maxDepth,
-                                                  DecimateParameters decimateParameters,
-                                                  ReMeshParameters reMeshParams,
-                                                  double screenPixelsForMeter) {
-        // 1rst, find all tileInfos that intersects with the node
-        log.info("Creating netSurface nodes for nodeDepth : " + nodeDepth + " of maxDepth : " + maxDepth);
-        List<Node> nodes = new ArrayList<>();
-        List<Node> intersectedNodes = new ArrayList<>();
-
-        List<TileInfo> tileInfosOfNode = new ArrayList<>();
-        boolean makeVerticalSkirt = true;
-        boolean cellSizeGreaterThanTileInfosBBox = false;
-
-        // ReMeshParameters
-        GaiaBoundingBox rootNodeBBoxLC = rootNode.calculateLocalBoundingBox();
-        Matrix4d rootTransformMatrix = getNodeTransformMatrix(rootNode);
-        Matrix4d rootTransformMatrixInverse = new Matrix4d(rootTransformMatrix);
-        rootTransformMatrixInverse.invert();
-
-        Map<Node, List<TileInfo>> nodeTileInfosMap = new HashMap<>();
-        for (TileInfo tileInfo : tileInfos) {
-            GaiaBoundingBox cartographicBBox = tileInfo.getCartographicBBox();
-            if (cartographicBBox == null) {
-                log.error("[ERROR] cartographicBBox is null.");
-                continue;
-            }
-
-            intersectedNodes.clear();
-            //*************************************************************************************************************************************
-            // in integral-reMesh, the intersection between node and tileInfo must be between node and the cartographicCenterDegree of tileInfo
-            Vector3d cartographicCenterDegree = cartographicBBox.getCenter();
-            rootNode.getIntersectedNodesAsOctree(cartographicCenterDegree, nodeDepth, intersectedNodes);
-            //*************************************************************************************************************************************
-
-            int intersectedNodesCount = intersectedNodes.size();
-            for (int i = 0; i < intersectedNodesCount; i++) {
-                Node node = intersectedNodes.get(i);
-                if (node.getDepth() != nodeDepth) {
-                    continue;
-                }
-                List<TileInfo> tileInfosOfNodeList = nodeTileInfosMap.computeIfAbsent(node, k -> new ArrayList<>());
-                tileInfosOfNodeList.add(tileInfo);
-            }
-        }
-
-        // Calculate the cellGrid3d for calculate the tileBoundaryAnchors and globalBoundaryAnchors.
-        int targetReMeshLod = lod;
-        if (lod == 2) {
-            targetReMeshLod = 3;
-        }
-        CellGrid3D cellGrid = createReMeshCellGridForLod(targetReMeshLod, maxDepth, rootNodeBBoxLC, tileInfos);
-        reMeshParams.setCellGrid(cellGrid);
-
-        // 1rst, calculate the average bbox minSize among tileInfos
-        double bboxMinSize = Double.MAX_VALUE;
-        double averageBBoxMinSize = 0.0;
-        int tileInfosCount = tileInfos.size();
-        for (int i = 0; i < tileInfosCount; i++) {
-            TileInfo tileInfo = tileInfos.get(i);
-            GaiaBoundingBox bbox = tileInfo.getBoundingBox();
-            double tileMinSizeX = bbox.getSizeX();
-            double tileMinSizeY = bbox.getSizeY();
-
-            if (tileMinSizeX < tileMinSizeY) {
-                bboxMinSize = tileMinSizeX;
-            } else {
-                bboxMinSize = tileMinSizeY;
-            }
-
-            averageBBoxMinSize += bboxMinSize;
-        }
-
-        averageBBoxMinSize = averageBBoxMinSize / (double) tileInfosCount;
-
-        // Re mesh by vertex clustering************************************************************************
-        double maxSize = rootNodeBBoxLC.getMaxSize();
-        // the maxSize is for rootNode that has maxDepth
-        // so, the maxSize rof lod is maxSize / Math.pow(2, maxDepth - lod);
-        if (lod > 0) {
-            maxSize = maxSize / Math.pow(2, maxDepth - lod);
-        }
-
-        // ifc round bridge settings
-        double voxelSizeMeter = maxSize / 30.0;
-        double texturePixelSize = maxSize / 512.0;
-        double texturePixelsForMeter = 1.0 / texturePixelSize;
-
-        nodes = new ArrayList<>(nodeTileInfosMap.keySet());
-
-        int nodesCount = nodes.size();
-        for (int i = 0; i < nodesCount; i++) {
-            tileInfosOfNode.clear();
-            Node node = nodes.get(i);
-
-            tileInfosOfNode = nodeTileInfosMap.get(node);
-
-            int tileInfosOfNodeCount = tileInfosOfNode.size();
-            if (tileInfosOfNodeCount == 0) {
-                continue;
-            }
-
-            node.setRefine(Node.RefineType.REPLACE);
-
-            // create sceneInfos
-            List<SceneInfo> sceneInfos = new ArrayList<>();
-            for (int j = 0; j < tileInfosOfNodeCount; j++) {
-                TileInfo tileInfo = tileInfosOfNode.get(j);
-                SceneInfo sceneInfo = new SceneInfo();
-                sceneInfo.setScenePath(tileInfo.getTempPath().toString());
-                TileTransformInfo tileTransformInfo = tileInfo.getTileTransformInfo();
-                Vector3d geoCoordPosition = tileTransformInfo.getPosition();
-                Vector3d posWC = GlobeUtils.geographicToCartesianWgs84(geoCoordPosition);
-                Matrix4d transformMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(posWC);
-                sceneInfo.setTransformMatrix(transformMatrix);
-
-                // for remeshParams***************************************************************************************
-                Vector3d geoCoordCenter = tileInfo.getTileTransformInfo().getPosition(); // use TileTransformInfo position instead of KmlInfo position
-                Vector3d scenePosWC = GlobeUtils.geographicToCartesianWgs84(geoCoordCenter);
-                Vector4d scenePosLC4d = new Vector4d(scenePosWC.x, scenePosWC.y, scenePosWC.z, 1.0);
-                scenePosLC4d = rootTransformMatrixInverse.transform(scenePosLC4d);
-                Vector3d scenePosLC = new Vector3d(scenePosLC4d.x, scenePosLC4d.y, scenePosLC4d.z);
-
-                sceneInfo.setScenePosLC(scenePosLC);
-
-                sceneInfos.add(sceneInfo);
-            }
-
-            if (sceneInfos.isEmpty()) {
-                log.error("[ERROR] Error : sceneInfos is empty.");
-                continue;
-            }
-
-            Vector3d nodeCenterGeoCoordRad = node.getBoundingVolume().calcCenter();
-            Vector3d nodeCenterGeoCoordDeg = new Vector3d(Math.toDegrees(nodeCenterGeoCoordRad.x), Math.toDegrees(nodeCenterGeoCoordRad.y), nodeCenterGeoCoordRad.z);
-            Vector3d nodePosWC = GlobeUtils.geographicToCartesianWgs84(nodeCenterGeoCoordDeg);
-            Matrix4d nodeTMatrix = node.getTransformMatrix();
-            if (nodeTMatrix == null) {
-                nodeTMatrix = GlobeUtils.transformMatrixAtCartesianPointWgs84(nodePosWC);
-            }
-            GaiaBoundingBox nodeBBoxLC = node.calculateLocalBoundingBox();
-
-            log.info("nodeCode : " + node.getNodeCode() + " currNodeIdx : " + i + " / " + nodesCount);
-            int maxScreenSize = 512;
-
-            List<HalfEdgeScene> resultHalfEdgeScenes = new ArrayList<>();
-            String outputPathString = globalOptions.getOutputPath();
-            String nodeName = "node_L_" + nodeDepth + "_" + i;
-
-            MagoReTextureByObliqueCamera magoReTextureByObliqueCamera = new MagoReTextureByObliqueCamera();
-            magoReTextureByObliqueCamera.integralDecimateByObliqueCamera(sceneInfos,
-                    resultHalfEdgeScenes,
-                    decimateParameters,
-                    reMeshParams,
-                    nodeBBoxLC,
-                    nodeTMatrix,
-                    maxScreenSize,
-                    outputPathString,
-                    nodeName,
-                    lod);
-            //************************************************************************************************************************************************
-            if (resultHalfEdgeScenes.isEmpty()) {
-                log.info("IntegralReMesh resultHalfEdgeScenes is empty.");
-                continue;
-            }
-
-            HalfEdgeScene halfEdgeScene = resultHalfEdgeScenes.getFirst();
-            GaiaScene gaiaScene = HalfEdgeUtils.gaiaSceneFromHalfEdgeScene(halfEdgeScene);
-            makeContentsForNode(node, gaiaScene, lod, nodeDepth, i);
-        }
-
-        return cellSizeGreaterThanTileInfosBBox;
     }
 
     protected boolean configureBoundaryAnchors(
@@ -2330,9 +2179,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         double geometricError = 0.00001;
 
         if (node.getDepth() > 0) {
-            if (lod == 0) {
-                geometricError = 0.001;
-            } else if (lod == 1) {
+            if (lod == 1) {
                 geometricError = 1.0;
             } else if (lod == 2) {
                 geometricError = 2.0;
@@ -2351,7 +2198,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
                     double earthRadius = 6378137.0; // in meters
                     double latDiff = maxLatRad - minLatRad;
                     double nodeSize = earthRadius * latDiff;
-                    geometricError = nodeSize * 0.055; // 5% of the node size
+                    geometricError = nodeSize * 0.05; // 5% of the node size
                 }
             }
         }
@@ -2365,7 +2212,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         }
     }
 
-    private Matrix4d getNodeTransformMatrix(Node node) {
+    protected Matrix4d getNodeTransformMatrix(Node node) {
         Vector3d nodeCenterGeoCoordRad = node.getBoundingVolume().calcCenter();
         Vector3d nodeCenterGeoCoordDeg = new Vector3d(Math.toDegrees(nodeCenterGeoCoordRad.x), Math.toDegrees(nodeCenterGeoCoordRad.y), nodeCenterGeoCoordRad.z);
         Vector3d nodePosWC = GlobeUtils.geographicToCartesianWgs84(nodeCenterGeoCoordDeg);
