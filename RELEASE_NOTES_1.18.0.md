@@ -1,0 +1,71 @@
+# mago-3d-tiler v1.18.0
+
+This release makes **photogrammetry tiling multi-threaded** from leaf to root, adds **Draco, KTX2 and a shared model buffer for i3dm**, and checks every release output against the 3D Tiles validator. Placement, materials, LOD simplification and point cloud shading were reviewed across all input formats.
+
+## [New Features]
+
+- **Multi-threaded Photogrammetry LODs**  
+  Leaf scenes are decimated in parallel before cutting (texture-aware remesh of dense areas, then half-edge decimation). LOD 1 and 2 are decimated and LOD 3 and up are remeshed with oblique-camera retexturing in parallel workers, in node-code order, so the same input gives the same tiles. `--multiThreadCount` (`-mc`) sets the thread count of every photogrammetry stage; it is no longer deprecated.  
+  TBD: time and peak memory on R01 / R05 / R06 before and after.
+
+- **Small Photogrammetry Areas**  
+  Data sets smaller than one leaf tile (25 m) are tiled with a leaf of a tenth of their extent in two levels (LOD 0 and LOD 1) instead of failing with a negative octree depth.
+
+- **HDR Texture Correction** (`--highDynamicRange`, `-hdr`, experimental)  
+  Balances the exposure of photogrammetry textures across the data set before tiling. Only the temporary copies are changed; source textures are never written.
+
+- **Draco, KTX2 and Unlit for i3dm**  
+  `--meshCompression draco`, `--textureCompression ktx2` and `--unlit` now apply to instanced models. 3D Tiles 1.1 i3dm move the model's mesh and images into one `data/instance-<hash>.bin` that every tile refers to, and each texture is encoded once.  
+  On I03-seoul-yeouido-gpkg (3,276 contents) the 1.1 output drops from 4.3 GB / 305 s to 137 MB plus one 1.3 MB shared buffer / 43 s.
+
+- **CityGML Appearances**  
+  CityGML `ParameterizedTexture` (texture coordinates per ring) and `X3DMaterial` colors are applied per surface; the first theme is used and missing images fall back to the material color (#118). `ImplicitGeometry` is not converted yet (#129).
+
+- **Point Cloud Intensity Shading**  
+  LAS/LAZ files without RGB are shaded in grayscale from their intensity (1st-99th percentile of the first 200k points) instead of one flat gray (#35, #126).
+
+- **arm64 and macOS Natives**  
+  The jar bundles LWJGL natives for linux-arm64, macos and macos-arm64, so it runs on Apple Silicon and in the arm64 Docker image (#53, #65, #76, #127).
+
+## [Feature Improvements]
+
+- **Simplified Batched LODs**  
+  Coarser REPLACE LOD contents of batched models are simplified by quadric edge collapse within half the LOD's geometric error; borders, UV seams, colors and object borders stay fixed (#120).
+
+- **i3dm and Forest LODs**  
+  One explicit tiler serves i3dm and forest: REPLACE tiles show a growing, position-ranked subset of their instances and ADD shows each instance once; the instance model is batched once per LOD (#124).
+
+- **FBX Up Axis**  
+  FBX files are turned Z-up from their declared `UpAxis` automatically (#82).
+
+- **Validated Output**  
+  Release and smoke tests check tileset structure, content files, geometric error order and root position, and run `3d-tiles-validator` 0.6.1 when Node.js is available (#116).
+
+## [Behavior Changes]
+
+- **FBX:** drop `-rx 90` (`--rotateXAxis`). The up axis is now applied automatically, and an extra rotation turns the model further; a warning is logged.
+- **Photogrammetry output differs from 1.17:**
+  - leaves are decimated
+  - LOD 1/2 keep boundary vertices up to 2°/3° (was 0.9°)
+  - LOD 3 and up use the 2x2 oblique-camera remesh
+  - geometric error is 5% of the node size (was 5.5%), and leaves use 0.00001
+- **`--crs`/`--proj` with `--longitude`/`--latitude`** is rejected instead of silently ignoring longitude and latitude (#78).
+- **A failed worker task fails the run** instead of leaving a tileset that points at missing content files (#39).
+- **Point cloud tile structure:** nodes carry only the quantization matrix (no TRS).
+
+## [Bug Fixes]
+
+- Fixed offsets of 3D models with a CRS being added after placement (12 km off for EPSG:5186 with false-origin offsets, twice with `--curvatureCorrection`) (#117).
+- Fixed `--geoid` being ignored for i3dm, instance offsets added in degrees, and absolute altitude added twice (#117).
+- Fixed several geoid files adding up; batched, instanced, photogrammetry and point cloud use one terrain + geoid reference, and point clouds accept a quantized-mesh terrain (#117).
+- Fixed batched textures losing BLEND/MASK alpha modes and normal, metallic-roughness, occlusion and emissive maps (#119).
+- Fixed invalid `EXT_structural_metadata` (buffer view alignment, string lengths, misaligned columns) (#116).
+- Fixed 3MF embedded textures referenced by name.
+- Fixed a singular quantization matrix for a single position.
+- Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.
+- Fixed photogrammetry `reMeshTemp` being written under the output path instead of `--temp` (#109).
+
+## [Dependencies]
+
+- Removed `lwjgl-glfw`; declared Jackson 2.19.0, commons-io 2.19.0 and commons-text 1.13.0.
+- THIRD-PARTY-NOTICES lists the KTX-Software sub-components, the Ericsson ETC decoder compiled into libktx (not called by mago-3d-tiler) and the DuckDB/SQLite natives.
