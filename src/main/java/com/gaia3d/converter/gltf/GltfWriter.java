@@ -256,25 +256,7 @@ public class GltfWriter {
 
         short[] unsignedShortsPositions = null;
         if (gltfOptions.isUseQuantization()) {
-            float[] otm = node.getMatrix();
-            Matrix4d originalTransformMatrix;
-            if (otm == null) {
-                otm = new float[16];
-                Matrix4d identityMatrix = new Matrix4d();
-                identityMatrix.identity();
-                originalTransformMatrix = identityMatrix;
-            } else {
-                originalTransformMatrix = new Matrix4d(otm[0], otm[1], otm[2], otm[3], otm[4], otm[5], otm[6], otm[7], otm[8], otm[9], otm[10], otm[11], otm[12], otm[13], otm[14], otm[15]);
-            }
-
-            Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(originalTransformMatrix, positions);
-            unsignedShortsPositions = Quantization.quantizeUnsignedShorts(positions, originalTransformMatrix, quantizationMatrix);
-            node.setMatrix(quantizationMatrix.get(new float[16]));
-
-            if (node.getRotation() != null && node.getTranslation() != null) {
-                node.setRotation(null);
-                node.setTranslation(null);
-            }
+            unsignedShortsPositions = quantizePositions(node, positions);
         }
 
         float[] normals = gaiaMesh.getNormals();
@@ -683,6 +665,40 @@ public class GltfWriter {
 
         node.setName(gaiaNode.getName());
         return node;
+    }
+
+    /**
+     * Quantizes the positions of a mesh and gives its node one matrix: the node transform (matrix or TRS) times the
+     * dequantization matrix. glTF does not allow a matrix next to TRS properties.
+     * @param node The node the mesh is attached to.
+     * @param positions The float positions of the mesh.
+     * @return The quantized positions.
+     */
+    protected short[] quantizePositions(Node node, float[] positions) {
+        Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(positions);
+        short[] quantizedPositions = Quantization.quantizeUnsignedShorts(positions, new Matrix4d(), quantizationMatrix);
+        Matrix4d nodeMatrix = new Matrix4d();
+        if (node.getMatrix() != null) {
+            nodeMatrix.set(node.getMatrix());
+        } else {
+            float[] t = node.getTranslation();
+            float[] r = node.getRotation();
+            float[] s = node.getScale();
+            if (t != null) {
+                nodeMatrix.translate(t[0], t[1], t[2]);
+            }
+            if (r != null) {
+                nodeMatrix.rotate(new Quaterniond(r[0], r[1], r[2], r[3]));
+            }
+            if (s != null) {
+                nodeMatrix.scale(s[0], s[1], s[2]);
+            }
+        }
+        node.setMatrix(nodeMatrix.mul(quantizationMatrix).get(new float[16]));
+        node.setTranslation(null);
+        node.setRotation(null);
+        node.setScale(null);
+        return quantizedPositions;
     }
 
     protected void createMaterial(GlTF gltf, GltfBinary binary, GaiaMaterial gaiaMaterial) {
