@@ -2473,7 +2473,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
             objectMapper.getFactory().configure(JsonWriteFeature.ESCAPE_NON_ASCII.mappedFeature(), true);
         }
         objectMapper.setSerializationInclusion(JsonInclude.Include.NON_NULL);
-        //objectMapper.setSerializationInclusion(JsonInclude.Include.NON_EMPTY);
+        objectMapper.setSerializationInclusion(JsonInclude.Include.NON_EMPTY); // no empty extensionsUsed, which the validator rejects
         //objectMapper.setSerializationInclusion(JsonInclude.Include.NON_DEFAULT);
         try {
             java.nio.file.Files.createDirectories(outputPath);

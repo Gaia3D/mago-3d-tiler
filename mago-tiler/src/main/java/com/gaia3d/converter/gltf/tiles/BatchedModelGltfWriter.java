@@ -267,25 +267,7 @@ public class BatchedModelGltfWriter extends GltfWriter {
 
         short[] unsignedShortsPositions = null;
         if (gltfOptions.isUseQuantization()) {
-            float[] otm = node.getMatrix();
-            Matrix4d originalTransformMatrix;
-            if (otm == null) {
-                otm = new float[16];
-                Matrix4d identityMatrix = new Matrix4d();
-                identityMatrix.identity();
-                originalTransformMatrix = identityMatrix;
-            } else {
-                originalTransformMatrix = new Matrix4d(otm[0], otm[1], otm[2], otm[3], otm[4], otm[5], otm[6], otm[7], otm[8], otm[9], otm[10], otm[11], otm[12], otm[13], otm[14], otm[15]);
-            }
-
-            Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(originalTransformMatrix, positions);
-            unsignedShortsPositions = Quantization.quantizeUnsignedShorts(positions, originalTransformMatrix, quantizationMatrix);
-            node.setMatrix(quantizationMatrix.get(new float[16]));
-
-            if (node.getRotation() != null && node.getTranslation() != null) {
-                node.setRotation(null);
-                node.setTranslation(null);
-            }
+            unsignedShortsPositions = quantizePositions(node, positions);
         }
 
         float[] normals = gaiaMesh.getNormals();

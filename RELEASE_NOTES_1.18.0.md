@@ -62,6 +62,8 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed invalid `EXT_structural_metadata` (buffer view alignment, string lengths, misaligned columns) (#116).
 - Fixed 3MF embedded textures referenced by name.
 - Fixed a singular quantization matrix for a single position.
+- Fixed quantized nodes keeping a rotation next to their matrix (b3dm 1.0 with `--quantize`); the node transform is now part of the matrix.
+- Fixed empty `extensionsUsed`/`extensionsRequired` arrays in the photogrammetry `tileset.json`.
 - Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.
 - Fixed photogrammetry `reMeshTemp` being written under the output path instead of `--temp` (#109).
 - Fixed textures and models found only on Windows (#131):
