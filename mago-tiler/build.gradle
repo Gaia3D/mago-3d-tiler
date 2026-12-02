@@ -68,6 +68,31 @@ def registerReleaseTest = { String name, String tag, String text ->
 registerReleaseTest("smokeTest", "smoke", "Runs the small release cases and checks the output against the stored baseline.")
 registerReleaseTest("releaseTest", "release", "Runs all local release cases and checks each output.")
 
+// Release sample cases (D:/data/mago-tiler-sample): each case runs the executable jar in its own JVM, see ReleaseSampleTest.
+tasks.register("sampleTest", Test) {
+    description = "Runs the release sample cases from the command line with the executable jar and checks each output."
+    group = "verification"
+    dependsOn "shadowJar"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "sample"
+    }
+    systemProperty "mago.sample.jar", tasks.named("shadowJar").get().archiveFile.get().asFile.absolutePath
+    ["sampleRoot": "mago.sample.root", "sampleCases": "mago.sample.cases", "sampleOutput": "mago.sample.output",
+     "sampleHeap": "mago.sample.heap", "sampleValidator": "mago.sample.validator"].each { name, key ->
+        def value = providers.gradleProperty(name).getOrNull()
+        if (value != null) {
+            systemProperty key, value
+        }
+    }
+    outputs.upToDateWhen { false }
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+    }
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(25)
