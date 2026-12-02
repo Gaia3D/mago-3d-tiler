@@ -116,6 +116,7 @@ public class GeoPackageInstanceConverter implements AttributeReader {
 
                     long featureIndex = 0;
                     try (SimpleFeatureReader simpleFeatureReader = geoPackage.reader(featureEntry, filter, transaction)) {
+                        Random headingRandom = new Random(2620); // the same random headings on every run
                         while (simpleFeatureReader.hasNext()) {
                             featureIndex++;
                             log.info(" - Processing feature {}/{}", featureIndex, totalFeaturesCount);
@@ -125,7 +126,7 @@ public class GeoPackageInstanceConverter implements AttributeReader {
 
                             double defaultHeading = parametricOptions.getDefaultHeading();
                             if (parametricOptions.isRandomHeading()) {
-                                defaultHeading = Math.random() * 360.0;
+                                defaultHeading = headingRandom.nextDouble() * 360.0;
                             }
                             double heading = getNumberAttribute(feature, headingColumnName, defaultHeading);
                             double altitude = getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
