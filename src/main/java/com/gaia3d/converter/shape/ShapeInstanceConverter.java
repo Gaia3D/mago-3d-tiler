@@ -28,6 +28,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Random;
 import java.util.function.Consumer;
 
 /**
@@ -90,6 +91,7 @@ public class ShapeInstanceConverter implements AttributeReader {
             int featureIndex = 0;
             int featuresCount = source.getCount(query);
             try (FeatureIterator<SimpleFeature> iterator = features.features()) {
+                Random headingRandom = new Random(2620); // the same random headings on every run
                 while (iterator.hasNext()) {
                     featureIndex++;
                     log.info(" - Processing feature {}/{}", featureIndex, featuresCount);
@@ -99,7 +101,7 @@ public class ShapeInstanceConverter implements AttributeReader {
 
                     double defaultHeading = parametricOptions.getDefaultHeading();
                     if (parametricOptions.isRandomHeading()) {
-                        defaultHeading = Math.random() * 360.0;
+                        defaultHeading = headingRandom.nextDouble() * 360.0;
                     }
                     double heading = getNumberAttribute(feature, headingColumnName, defaultHeading);
                     double altitude = getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
