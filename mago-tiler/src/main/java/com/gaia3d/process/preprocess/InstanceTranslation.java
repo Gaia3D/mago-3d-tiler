@@ -7,12 +7,10 @@ import com.gaia3d.terrain.HeightReference;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Vector3d;
 
-import java.util.OptionalDouble;
-
 /**
- * Places each instance on the ground (terrain plus geoid), or at its own altitude for
- * {@code altitudeMode=absolute}. Instance positions are WGS84 degrees, so {@code --xOffset/--yOffset}
- * (meters, east/north) are converted to degrees at the instance latitude.
+ * Places each instance by its altitude mode (see {@link HeightReference#placementHeight}): above the ground (terrain
+ * plus geoid), on the ground, or above sea level for {@code altitudeMode=absolute}. Instance positions are WGS84
+ * degrees, so {@code --xOffset/--yOffset} (meters, east/north) are converted to degrees at the instance latitude.
  */
 @Slf4j
 public class InstanceTranslation implements PreProcess {
@@ -38,17 +36,7 @@ public class InstanceTranslation implements PreProcess {
         double longitude = position.x + Math.toDegrees(offset.x / (EARTH_RADIUS * Math.cos(latitudeRadians)));
         double latitude = position.y + Math.toDegrees(offset.y / EARTH_RADIUS);
 
-        // absolute: z is the altitude itself; otherwise z is the height above the ground
-        double base = 0.0d;
-        String altitudeMode = tileTransformInfo.getAltitudeMode();
-        if (altitudeMode == null || !altitudeMode.equals("absolute")) {
-            OptionalDouble terrainHeight = heightReference.terrainHeight(longitude, latitude);
-            if (terrainHeight.isEmpty()) {
-                log.debug("[DEBUG] Failed to load terrain height. Out of range");
-            }
-            base = terrainHeight.orElse(0.0d);
-        }
-        double altitude = base + heightReference.geoidHeight(longitude, latitude) + position.z + offset.z;
+        double altitude = heightReference.placementHeight(tileTransformInfo.getAltitudeMode(), longitude, latitude, position.z) + offset.z;
         position.set(longitude, latitude, altitude);
         return tileInfo;
     }

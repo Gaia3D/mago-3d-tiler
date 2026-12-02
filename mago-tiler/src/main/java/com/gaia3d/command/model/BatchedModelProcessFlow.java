@@ -11,7 +11,7 @@ import com.gaia3d.converter.geojson.GeoJsonConverter;
 import com.gaia3d.converter.geopackage.GeoPackageConverter;
 import com.gaia3d.converter.indoorgml.IndoorGmlConverter;
 import com.gaia3d.converter.kml.AttributeReader;
-import com.gaia3d.converter.kml.FastKmlReader;
+import com.gaia3d.converter.kml.KmlReader;
 import com.gaia3d.converter.loader.BatchedFileLoader;
 import com.gaia3d.converter.parametric.ExtrusionTempGenerator;
 import com.gaia3d.converter.shape.ShapeConverter;
@@ -45,7 +45,7 @@ public class BatchedModelProcessFlow implements ProcessFlow {
         FormatType inputFormat = globalOptions.getInputFormat();
 
         Converter converter = getConverter(inputFormat);
-        AttributeReader kmlReader = new FastKmlReader();
+        AttributeReader kmlReader = new KmlReader();
         ExtrusionTempGenerator tempGenerator = new ExtrusionTempGenerator(converter);
         BatchedFileLoader fileLoader = new BatchedFileLoader(converter, kmlReader, tempGenerator);
 
@@ -58,6 +58,7 @@ public class BatchedModelProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaScaler());
         preProcessors.add(new GaiaZUpTransformer());
         preProcessors.add(new GaiaRotator());
+        preProcessors.add(new GaiaOrientation());
         preProcessors.add(new GaiaTransformBaker());
 
         preProcessors.add(new GaiaCoordinateExtractor());

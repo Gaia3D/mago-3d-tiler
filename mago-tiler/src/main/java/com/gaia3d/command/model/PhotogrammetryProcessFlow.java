@@ -6,7 +6,7 @@ import com.gaia3d.converter.Converter;
 import com.gaia3d.converter.assimp.AssimpConverter;
 import com.gaia3d.converter.assimp.AssimpConverterOptions;
 import com.gaia3d.converter.kml.AttributeReader;
-import com.gaia3d.converter.kml.FastKmlReader;
+import com.gaia3d.converter.kml.KmlReader;
 import com.gaia3d.converter.loader.BatchedFileLoader;
 import com.gaia3d.converter.parametric.ExtrusionTempGenerator;
 import com.gaia3d.process.TilingPipeline;
@@ -32,7 +32,7 @@ public class PhotogrammetryProcessFlow implements ProcessFlow {
         FormatType inputFormat = globalOptions.getInputFormat();
 
         Converter converter = getConverter(inputFormat);
-        AttributeReader kmlReader = new FastKmlReader();
+        AttributeReader kmlReader = new KmlReader();
         ExtrusionTempGenerator tempGenerator = new ExtrusionTempGenerator(converter);
         BatchedFileLoader fileLoader = new BatchedFileLoader(converter, kmlReader, tempGenerator);
 
@@ -45,6 +45,7 @@ public class PhotogrammetryProcessFlow implements ProcessFlow {
         preProcessors.add(new GaiaScaler());
 
         preProcessors.add(new PhotogrammetryRotation());
+        preProcessors.add(new GaiaOrientation());
         preProcessors.add(new GaiaTranslationForPhotogrammetry(heightReference));
         PhotogrammetryMinimization gaiaMinimizer = new PhotogrammetryMinimization();
         preProcessors.add(gaiaMinimizer);

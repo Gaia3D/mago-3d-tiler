@@ -65,4 +65,24 @@ public class HeightReference {
     public double groundHeight(double longitude, double latitude) {
         return terrainHeight(longitude, latitude).orElse(0.0d) + geoidHeight(longitude, latitude);
     }
+
+    /**
+     * Ellipsoidal height of a KML placement: the reference of its altitude mode plus its altitude.
+     * <ul>
+     *     <li>{@code absolute}: the altitude is above sea level (the geoid)</li>
+     *     <li>{@code relativeToGround}, {@code relativeToSeaFloor} or none: the altitude is above the ground</li>
+     *     <li>{@code clampToGround} (the KML default), {@code clampToSeaFloor}: on the ground, the altitude is ignored</li>
+     * </ul>
+     * The sea floor modes use the ground, as there is no sea floor model.
+     */
+    public double placementHeight(String altitudeMode, double longitude, double latitude, double altitude) {
+        if ("absolute".equals(altitudeMode)) {
+            return geoidHeight(longitude, latitude) + altitude;
+        }
+        double ground = groundHeight(longitude, latitude);
+        if ("clampToGround".equals(altitudeMode) || "clampToSeaFloor".equals(altitudeMode)) {
+            return ground;
+        }
+        return ground + altitude;
+    }
 }

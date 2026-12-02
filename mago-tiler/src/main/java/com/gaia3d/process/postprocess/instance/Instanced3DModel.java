@@ -94,7 +94,10 @@ public class Instanced3DModel implements ContentModel {
         float[] positions = new float[instanceLength * 3];
         float[] normalUps = new float[instanceLength * 3];
         float[] normalRights = new float[instanceLength * 3];
-        float[] scales = new float[instanceLength];
+        // SCALE_NON_UNIFORM only when an instance has different scales along its axes
+        boolean nonUniformScale = tileInfos.stream().map(TileInfo::getTileTransformInfo)
+                .anyMatch(info -> info.getScaleX() != info.getScaleY() || info.getScaleY() != info.getScaleZ());
+        float[] scales = new float[nonUniformScale ? instanceLength * 3 : instanceLength];
         short[] batchId = new short[instanceLength];
 
         Vector3d center = contentInfo.getBoundingBox().getCenter();
@@ -118,19 +121,12 @@ public class Instanced3DModel implements ContentModel {
             Vector3d localPosition = positionWorldCoordinate.sub(centerWorldCoordinate, new Vector3d());
 
             Vector3d localPositionYUp = new Vector3d(localPosition.x, localPosition.y, localPosition.z);
-            Matrix3d worldRotationMatrix3d = transformMatrix.get3x3(new Matrix3d());
+            // the placement orientation (heading, tilt, roll) in the east-north-up frame at the instance
+            Matrix3d rotation = GlobeUtils.transformMatrixAtCartesianPointWgs84(positionWorldCoordinate).get3x3(new Matrix3d())
+                    .mul(tileTransformInfo.toOrientationMatrix().get3x3(new Matrix3d()));
+            normalUp = rotation.transform(normalUp);
+            normalRight = rotation.transform(normalRight);
 
-            // rotate
-            double headingValue = Math.toRadians(tileTransformInfo.getHeading());
-            Matrix3d rotationMatrix = new Matrix3d();
-            rotationMatrix.rotateZ(-headingValue);
-            worldRotationMatrix3d.mul(rotationMatrix, worldRotationMatrix3d);
-
-            normalUp = worldRotationMatrix3d.transform(normalUp);
-            normalRight = worldRotationMatrix3d.transform(normalRight);
-
-            // scale
-            double scale = tileTransformInfo.getScaleZ();
 
             positions[positionIndex++] = (float) localPositionYUp.x;
             positions[positionIndex++] = (float) localPositionYUp.y;
@@ -144,7 +140,14 @@ public class Instanced3DModel implements ContentModel {
             normalRights[normalRightIndex++] = (float) normalRight.y;
             normalRights[normalRightIndex++] = (float) normalRight.z;
 
-            scales[scaleIndex++] = (float) scale;
+            if (nonUniformScale) {
+                // the scales are along the instance axes, which are the model axes after its Y-up to Z-up turn
+                scales[scaleIndex++] = (float) tileTransformInfo.getScaleX();
+                scales[scaleIndex++] = (float) tileTransformInfo.getScaleZ();
+                scales[scaleIndex++] = (float) tileTransformInfo.getScaleY();
+            } else {
+                scales[scaleIndex++] = (float) tileTransformInfo.getScaleZ();
+            }
 
             batchId[batchIdIndex] = (short) batchIdIndex++;
         }
@@ -187,7 +190,12 @@ public class Instanced3DModel implements ContentModel {
         featureTable.setPosition(new ByteAddress(0));
         featureTable.setNormalUp(new ByteAddress(positionBytes.length));
         featureTable.setNormalRight(new ByteAddress(positionBytes.length + normalUpBytes.length));
-        featureTable.setScale(new ByteAddress(positionBytes.length + normalUpBytes.length + normalRightBytes.length));
+        ByteAddress scaleAddress = new ByteAddress(positionBytes.length + normalUpBytes.length + normalRightBytes.length);
+        if (nonUniformScale) {
+            featureTable.setScaleNonUniform(scaleAddress);
+        } else {
+            featureTable.setScale(scaleAddress);
+        }
 
         int lod = contentInfo.getLod().getLevel();
 

@@ -82,6 +82,20 @@ public class Instanced3DModelV2 implements ContentModel {
         this.sharedBufferExtractor = new SharedBufferExtractor(Path.of(globalOptions.getOutputPath(), "data"), "instance");
     }
 
+    /**
+     * The rotation of an instance in the glTF (Y-up) frame of the content: the Y-up model is turned Z-up, oriented by
+     * its placement (heading, tilt, roll) in the east-north-up frame at its position, carried to ECEF, and turned back
+     * to the Y-up frame of the positions (x, z, -y). At heading 0 the model's +Y (Z-up) faces north, as for batched
+     * models and 3D Tiles 1.0 instances.
+     */
+    static Matrix3d instanceRotation(Vector3d positionWorldCoordinate, TileTransformInfo tileTransformInfo) {
+        Matrix3d enuToEcef = GlobeUtils.transformMatrixAtCartesianPointWgs84(positionWorldCoordinate).get3x3(new Matrix3d());
+        return new Matrix3d().rotationX(Math.toRadians(-90))
+                .mul(enuToEcef)
+                .mul(tileTransformInfo.toOrientationMatrix().get3x3(new Matrix3d()))
+                .rotateX(Math.toRadians(90));
+    }
+
     @Override
     public ContentInfo run(ContentInfo contentInfo) {
         String nodeCode = contentInfo.getNodeCode();
@@ -92,8 +106,8 @@ public class Instanced3DModelV2 implements ContentModel {
         List<Matrix4d> transformMatrices = new ArrayList<>(instanceLength);
 
         float[] positions = new float[instanceLength * 3];
-        float[] rotations = new float[instanceLength * 4]; // Not used in this implementation, but can be used for rotation quaternions
-        float[] scales = new float[instanceLength * 3]; // Assuming uniform scale for simplicity
+        float[] rotations = new float[instanceLength * 4]; // rotation quaternions
+        float[] scales = new float[instanceLength * 3];
 
         float[] batchId = new float[instanceLength];
 
@@ -117,7 +131,6 @@ public class Instanced3DModelV2 implements ContentModel {
             Vector3d localPosition = positionWorldCoordinate.sub(centerWorldCoordinate, new Vector3d());
 
             Vector3d localPositionYUp = new Vector3d(localPosition.x, localPosition.y, localPosition.z);
-            Matrix3d worldRotationMatrix3d = transformMatrix.get3x3(new Matrix3d());
             // scale
             double scaleX = tileTransformInfo.getScaleX();
             double scaleY = tileTransformInfo.getScaleY();
@@ -135,16 +148,10 @@ public class Instanced3DModelV2 implements ContentModel {
 
             Matrix4d instanceTransformMatrix = new Matrix4d()
                     .translate(localPositionYUp)
-                    //.rotateZ(-headingValue)
                     .scale(scaleX, scaleY, scaleZ);
             transformMatrices.add(instanceTransformMatrix);
 
-            Matrix3d xRotationMatrix3d = new Matrix3d();
-            xRotationMatrix3d.identity();
-            xRotationMatrix3d.rotateX(Math.toRadians(90));
-            worldRotationMatrix3d.mul(xRotationMatrix3d, xRotationMatrix3d);
-
-            Quaterniond quaternion = xRotationMatrix3d.getNormalizedRotation(new Quaterniond());
+            Quaterniond quaternion = instanceRotation(positionWorldCoordinate, tileTransformInfo).getNormalizedRotation(new Quaterniond());
             rotations[rotationIndex++] = (float) quaternion.x;
             rotations[rotationIndex++] = (float) quaternion.y;
             rotations[rotationIndex++] = (float) quaternion.z;

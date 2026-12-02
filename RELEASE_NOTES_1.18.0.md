@@ -41,6 +41,9 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - **Validated Output**  
   Release and smoke tests check tileset structure, content files, geometric error order and root position, and run `3d-tiles-validator` 0.6.1 when Node.js is available (#116).
 
+- **KML Reading**  
+  KML files are read with a streaming XML parser: every placemark and model at any depth of documents and folders, prefixed (`kml:`) elements, and `ExtendedData` as instance attributes. Batched KML input no longer stops at the first placemark, and a `Folder` root no longer fails for i3dm.
+
 ## [Behavior Changes]
 
 - **FBX:** drop `-rx 90` (`--rotateXAxis`). The up axis is now applied automatically, and an extra rotation turns the model further; a warning is logged.
@@ -52,6 +55,11 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - **`--crs`/`--proj` with `--longitude`/`--latitude`** is rejected instead of silently ignoring longitude and latitude (#78).
 - **A failed worker task fails the run** instead of leaving a tileset that points at missing content files (#39).
 - **Point cloud tile structure:** nodes carry only the quantization matrix (no TRS).
+- **KML placement** follows the KML rules for batched, instanced and photogrammetry input:
+  - every `<Placemark>` with a `<Model>` is converted, not only the first one
+  - `heading`, `tilt` and `roll` turn batched models and 3D Tiles 1.1 instances too (heading clockwise from north)
+  - `absolute` altitudes are above sea level (geoid) without the terrain; `clampToGround` (the KML default) ignores the altitude
+- **Random forest headings** use a fixed seed, so the same input gives the same rotations.
 
 ## [Bug Fixes]
 
@@ -62,6 +70,7 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed invalid `EXT_structural_metadata` (buffer view alignment, string lengths, misaligned columns) (#116).
 - Fixed 3MF embedded textures referenced by name.
 - Fixed a singular quantization matrix for a single position.
+- Fixed 3D Tiles 1.1 instances ignoring their heading (KML orientation and `--headingColumn`), and 1.0 instances keeping only the Z scale (`SCALE_NON_UNIFORM` is written when the scales differ).
 - Fixed quantized nodes keeping a rotation next to their matrix (b3dm 1.0 with `--quantize`); the node transform is now part of the matrix.
 - Fixed empty `extensionsUsed`/`extensionsRequired` arrays in the photogrammetry `tileset.json`.
 - Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.

@@ -2,6 +2,7 @@ package com.gaia3d.process.preprocess;
 
 import com.gaia3d.basic.model.GaiaNode;
 import com.gaia3d.basic.model.GaiaScene;
+import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
@@ -13,7 +14,8 @@ import org.joml.Vector3d;
 import java.util.List;
 
 /**
- * Lifts each scene to the ground height (terrain plus geoid) at its placed position, and applies
+ * Lifts each scene to the ground height (terrain plus geoid) at its placed position, or for KML to the height of its
+ * altitude mode ({@link HeightReference#placementHeight}), and applies
  * {@code --xOffset/--yOffset/--zOffset} in the local frame where {@link GaiaCoordinateExtractor} has not
  * already applied them in the source CRS.
  */
@@ -41,7 +43,13 @@ public class GaiaTranslator implements PreProcess {
         recentScene = scene;
 
         Vector3d floorCenter = tileTransformInfo.getPosition();
-        double groundHeight = heightReference.groundHeight(floorCenter.x, floorCenter.y);
+        double groundHeight;
+        if (globalOptions.getInputFormat() == FormatType.KML) {
+            // the KML altitude stays in the position (GaiaRelocator), so only the rest of the placement height is added
+            groundHeight = heightReference.placementHeight(tileTransformInfo.getAltitudeMode(), floorCenter.x, floorCenter.y, floorCenter.z) - floorCenter.z;
+        } else {
+            groundHeight = heightReference.groundHeight(floorCenter.x, floorCenter.y);
+        }
 
         Vector3d translation = new Vector3d(0.0d, 0.0d, groundHeight);
         Vector3d translateOffset = globalOptions.getTranslateOffset();

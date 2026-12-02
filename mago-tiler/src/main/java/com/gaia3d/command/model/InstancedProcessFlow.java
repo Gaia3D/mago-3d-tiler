@@ -10,7 +10,7 @@ import com.gaia3d.converter.assimp.AssimpConverterOptions;
 import com.gaia3d.converter.geojson.GeoJsonInstanceConverter;
 import com.gaia3d.converter.geopackage.GeoPackageInstanceConverter;
 import com.gaia3d.converter.kml.AttributeReader;
-import com.gaia3d.converter.kml.JacksonKmlReader;
+import com.gaia3d.converter.kml.KmlReader;
 import com.gaia3d.converter.loader.FileLoader;
 import com.gaia3d.converter.loader.InstancedFileLoader;
 import com.gaia3d.converter.loader.InstancedTempGenerator;
@@ -114,7 +114,7 @@ public class InstancedProcessFlow implements ProcessFlow {
         } else if (formatType == FormatType.GEO_PACKAGE) {
             reader = new GeoPackageInstanceConverter(vectorOptions);
         } else {
-            reader = new JacksonKmlReader();
+            reader = new KmlReader();
         }
         return reader;
     }
