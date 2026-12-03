@@ -1,6 +1,7 @@
 package com.gaia3d.converter.shape;
 
 import com.gaia3d.converter.FileCrs;
+import com.gaia3d.converter.TempGroupWriter;
 import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.basic.geometry.modifier.DefaultSceneFactory;
 import com.gaia3d.basic.geometry.parametric.GaiaExtrusionModel;
@@ -285,6 +286,7 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
 
         int sceneCount = 10000;
         List<GaiaScene> scenes = new ArrayList<>();
+        TempGroupWriter writer = new TempGroupWriter(parametricOptions.getThreadCount());
 
         DefaultSceneFactory defaultSceneFactory = new DefaultSceneFactory();
         for (GaiaExtrusionModel building : buildings) {
@@ -347,8 +349,8 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
                     gaiaScene.setOriginalPath(tempFile.toPath());
                 });
                 log.info("[{}] write temp : {}", tempName, scenes.size());
-                GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(scenes).tempFile(tempFile).build();
-                sceneTemp.minimize(tempFile);
+                GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(new ArrayList<>(scenes)).tempFile(tempFile).build();
+                writer.write(sceneTemp, tempFile);
                 sceneTemps.add(sceneTemp);
                 scenes.clear();
             }
@@ -361,10 +363,11 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
                 gaiaScene.setOriginalPath(tempFile.toPath());
             });
             log.info("[{}] write temp : {}", tempName, scenes.size());
-            GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(scenes).tempFile(tempFile).build();
-            sceneTemp.minimize(tempFile);
+            GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(new ArrayList<>(scenes)).tempFile(tempFile).build();
+            writer.write(sceneTemp, tempFile);
             sceneTemps.add(sceneTemp);
         }
+        writer.close();
     }
 
     private void convertPipeLineStrings(List<GaiaPipeLineString> pipeLineStrings, List<GaiaSceneTempGroup> sceneTemps, File input, File output) {
