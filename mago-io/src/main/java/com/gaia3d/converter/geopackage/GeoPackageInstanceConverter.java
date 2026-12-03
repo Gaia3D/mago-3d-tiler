@@ -3,6 +3,7 @@ package com.gaia3d.converter.geopackage;
 import com.gaia3d.converter.AttributeFilter;
 import com.gaia3d.converter.Parametric3DOptions;
 import com.gaia3d.converter.kml.AttributeReader;
+import com.gaia3d.converter.kml.InstanceFill;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.util.GlobeUtils;
 import lombok.RequiredArgsConstructor;
@@ -115,20 +116,22 @@ public class GeoPackageInstanceConverter implements AttributeReader {
                     log.info(" - Total Features Count: {}", totalFeaturesCount);
 
                     long featureIndex = 0;
-                    try (SimpleFeatureReader simpleFeatureReader = geoPackage.reader(featureEntry, filter, transaction)) {
-                        Random headingRandom = new Random(2620); // the same random headings on every run
+                    try (SimpleFeatureReader simpleFeatureReader = geoPackage.reader(featureEntry, filter, transaction);
+                         InstanceFill fill = new InstanceFill(parametricOptions.getSourceCrs(), parametricOptions.getThreadCount(), consumer)) {
                         while (simpleFeatureReader.hasNext()) {
                             featureIndex++;
-                            log.info(" - Processing feature {}/{}", featureIndex, totalFeaturesCount);
+                            if (featureIndex % 10000 == 0 || featureIndex == totalFeaturesCount) {
+                                log.info(" - Processing feature {}/{} ({} instances)", featureIndex, totalFeaturesCount, fill.getCount());
+                            }
 
                             SimpleFeature feature = simpleFeatureReader.next();
                             Geometry geom = (Geometry) feature.getDefaultGeometry();
 
-                            double defaultHeading = parametricOptions.getDefaultHeading();
-                            if (parametricOptions.isRandomHeading()) {
-                                defaultHeading = headingRandom.nextDouble() * 360.0;
+                            double heading = getNumberAttribute(feature, headingColumnName, Double.NaN);
+                            boolean randomHeading = Double.isNaN(heading) && parametricOptions.isRandomHeading();
+                            if (Double.isNaN(heading)) {
+                                heading = parametricOptions.getDefaultHeading();
                             }
-                            double heading = getNumberAttribute(feature, headingColumnName, defaultHeading);
                             double altitude = getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
                             double scale = getPositiveNumberAttribute(feature, scaleColumnName, parametricOptions.getDefaultScale());
                             double density = getNumberAttribute(feature, densityColumnName, parametricOptions.getDefaultDensity());
@@ -154,12 +157,7 @@ public class GeoPackageInstanceConverter implements AttributeReader {
                             }
 
                             Map<String, String> attributes = extractAttributes(feature);
-                            try {
-                                emitTileTransformInfos("i3dm", geom, coordinateReferenceSystem, density, scale, altitude, heading, attributes, parametricOptions.getSourceCrs(), consumer);
-                            } catch (RuntimeException e) {
-                                log.error("Error processing geometry:", e);
-                                throw e;
-                            }
+                            fill.add("i3dm", geom, density, scale, altitude, heading, randomHeading, attributes);
                         }
                     }
                 } finally {

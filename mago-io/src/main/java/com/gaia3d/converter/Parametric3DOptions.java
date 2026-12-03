@@ -35,4 +35,7 @@ public class Parametric3DOptions {
     private CoordinateReferenceSystem targetCrs;
 
     private boolean flipCoordinate;
+
+    @Builder.Default
+    private int threadCount = 1; // threads that fill polygons with instances
 }
