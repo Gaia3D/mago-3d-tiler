@@ -61,7 +61,7 @@ public class Batched3DModel implements ContentModel {
         }
         if (globalOptions.getTextureCompression() == TextureCompression.KTX2) {
             gltfOptions.setKtx2Encoder(new Ktx2TextureEncoder(GlobalConstants.DEFAULT_KTX2_ETC1S_QUALITY, GlobalConstants.DEFAULT_KTX2_ETC1S_COMPRESSION_LEVEL,
-                    Runtime.getRuntime().availableProcessors() / Math.max(1, globalOptions.getMultiThreadCount())));
+                    1)); // --multiThreadCount contents are written at once, one encoder thread each
         }
         if (globalOptions.isPhotogrammetry()) {
             gltfOptions.setForceJpeg(true);

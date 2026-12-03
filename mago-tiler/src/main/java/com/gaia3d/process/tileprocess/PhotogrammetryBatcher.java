@@ -59,7 +59,7 @@ public class PhotogrammetryBatcher {
         }
         if (globalOptions.getTextureCompression() == TextureCompression.KTX2) {
             gltfOptions.setKtx2Encoder(new Ktx2TextureEncoder(GlobalConstants.DEFAULT_KTX2_ETC1S_QUALITY, GlobalConstants.DEFAULT_KTX2_ETC1S_COMPRESSION_LEVEL,
-                    Runtime.getRuntime().availableProcessors() / Math.max(1, globalOptions.getMultiThreadCount())));
+                    Math.max(1, globalOptions.getMultiThreadCount()))); // contents are written one at a time
         }
         boolean draco = globalOptions.getMeshCompression() == MeshCompression.DRACO;
         if (globalOptions.isPhotogrammetry()) {
