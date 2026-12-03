@@ -53,16 +53,14 @@ public class InstancedProcessFlow implements ProcessFlow {
 
         /* Pre-process */
         List<PreProcess> preProcessors = new ArrayList<>();
-        preProcessors.add(new TileInfoGenerator());
-
-        //preProcessors.add(new GaiaScaler());
-        preProcessors.add(new GaiaZUpTransformer());
-        preProcessors.add(new GaiaRotator());
-        preProcessors.add(new GaiaTransformBaker());
-
-        preProcessors.add(new GaiaTexCoordCorrection());
+        // every instance shares one model, so the model is prepared once and only the placement runs per instance
+        preProcessors.add(new SharedScenePreProcess(List.of(
+                new TileInfoGenerator(),
+                new GaiaZUpTransformer(),
+                new GaiaRotator(),
+                new GaiaTransformBaker(),
+                new GaiaTexCoordCorrection())));
         preProcessors.add(new InstanceTranslation(heightReference));
-        preProcessors.add(new GaiaTransformBaker());
 
         /* Main-process */
         TilingProcess tilingProcess = new Instanced3DModelTiler(isForest);
@@ -100,6 +98,7 @@ public class InstancedProcessFlow implements ProcessFlow {
                 .defaultHeight(GlobalConstants.DEFAULT_HEIGHT)
                 .defaultScale(GlobalConstants.DEFAULT_SCALE)
                 .defaultHeading(GlobalConstants.DEFAULT_HEADING)
+                .threadCount(globalOptions.getMultiThreadCount())
                 .build();
 
         if (isForest) {

@@ -44,6 +44,9 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - **KML Reading**  
   KML files are read with a streaming XML parser: every placemark and model at any depth of documents and folders, prefixed (`kml:`) elements, and `ExtendedData` as instance attributes. Batched KML input no longer stops at the first placemark, and a `Folder` root no longer fails for i3dm.
 
+- **Filling Polygons with Instances**  
+  Polygons are filled on a jittered grid in parallel, and the instances of a feature share one attribute map; the model is prepared once instead of once per instance. A 4 km² forest of 4 million trees with 15 attributes converts in about 2 minutes with `-Xmx8g`, where 1.17 ran out of memory (#133).
+
 ## [Behavior Changes]
 
 - **FBX:** drop `-rx 90` (`--rotateXAxis`). The up axis is now applied automatically, and an extra rotation turns the model further; a warning is logged.
@@ -59,7 +62,10 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
   - every `<Placemark>` with a `<Model>` is converted, not only the first one
   - `heading`, `tilt` and `roll` turn batched models and 3D Tiles 1.1 instances too (heading clockwise from north)
   - `absolute` altitudes are above sea level (geoid) without the terrain; `clampToGround` (the KML default) ignores the altitude
-- **Random forest headings** use a fixed seed, so the same input gives the same rotations.
+- **Polygon instance fill (#133):**
+  - one instance per `scale²/density` m² of the real area; the count used the Web Mercator area before, about 1.6x too many instances in Korea
+  - instances keep their distance on a jittered grid instead of uniform random points, and neighbouring polygons do not double instances along a shared edge
+  - forest headings are random per instance and the same on every run
 
 ## [Bug Fixes]
 
@@ -71,6 +77,8 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed 3MF embedded textures referenced by name.
 - Fixed a singular quantization matrix for a single position.
 - Fixed 3D Tiles 1.1 instances ignoring their heading (KML orientation and `--headingColumn`), and 1.0 instances keeping only the Z scale (`SCALE_NON_UNIFORM` is written when the scales differ).
+- Fixed 3D Tiles 1.1 metadata property ids with other characters than `[a-zA-Z0-9_]` (Korean column names, `-`); the column name is kept as the property name.
+- Fixed polygon instances failing for a GeoJSON without `crs` or a SHP without `.prj`, and a line feature failing the whole instance run (#133).
 - Fixed quantized nodes keeping a rotation next to their matrix (b3dm 1.0 with `--quantize`); the node transform is now part of the matrix.
 - Fixed empty `extensionsUsed`/`extensionsRequired` arrays in the photogrammetry `tileset.json`.
 - Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.

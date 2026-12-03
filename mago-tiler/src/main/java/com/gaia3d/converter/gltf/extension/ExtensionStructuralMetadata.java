@@ -11,10 +11,7 @@ import lombok.Getter;
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * EXT_structural_metadata
@@ -57,25 +54,60 @@ public class ExtensionStructuralMetadata {
 
         Map<String, ClassProperty> metaProperties = new HashMap<>();
         schemaClass.setProperties(metaProperties);
+        Map<String, String> propertyIds = propertyIds(batchTableMap.keySet());
         batchTableMap.forEach((name, list) -> {
+            String id = propertyIds.get(name);
             ClassProperty classProperty = new ClassProperty();
             classProperty.setName(name);
             classProperty.setDescription("Description for " + name); // Placeholder description
             classProperty.setRequired(true); // Assuming all properties are required for simplicity
             classProperty.setType(DataType.STRING); // Assuming all properties are of type STRING for simplicity
-            metaProperties.put(name, classProperty);
+            metaProperties.put(id, classProperty);
 
             Property property = new Property();
             property.setName(name);
             property.setPrimaryValues(list);
             // Assuming values and stringOffsets are set to 0 for simplicity
-            valueProperties.put(name, property);
+            valueProperties.put(id, property);
         });
 
         metadata.setSchema(schema);
         metadata.setPropertyTables(propertyTables);
 
         return metadata;
+    }
+
+    /**
+     * Property ids must match {@code ^[a-zA-Z_][a-zA-Z0-9_]*$}, so other characters become {@code _} and a column
+     * name without any id character left (Korean, for example) or a clash gets {@code property_<n>}. The column name
+     * stays as the property name.
+     */
+    static Map<String, String> propertyIds(Collection<String> names) {
+        Map<String, String> ids = new HashMap<>();
+        Set<String> used = new HashSet<>();
+        SortedSet<String> sorted = new TreeSet<>(names);
+        for (String name : sorted) {
+            if (name.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+                ids.put(name, name);
+                used.add(name);
+            }
+        }
+        int index = 0;
+        for (String name : sorted) {
+            if (ids.containsKey(name)) {
+                continue;
+            }
+            String id = name.replaceAll("[^a-zA-Z0-9_]", "_");
+            if (!id.isEmpty() && Character.isDigit(id.charAt(0))) {
+                id = "_" + id;
+            }
+            while (id.replace("_", "").isEmpty() || used.contains(id)) {
+                id = "property_" + index++;
+            }
+            ids.put(name, id);
+            used.add(id);
+        }
+        return ids;
     }
 
     public static ExtensionStructuralMetadata fromPointCloudBuffer(PointCloudBuffer pointCloudBuffer) {

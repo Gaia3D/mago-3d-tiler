@@ -117,8 +117,8 @@ public class TilingPipeline implements Pipeline {
                         return;
                     }
                     int infoLength = loadedTileInfos.size();
-                    boolean manyTiles = infoLength > 100000;
-                    int percentageStep = infoLength / 100;
+                    boolean manyTiles = infoLength > 1000;
+                    int percentageStep = Math.max(1, infoLength / 100);
                     nodeCount.addAndGet(infoLength);
                     for (int index = 0; index < infoLength; index++) {
                         TileInfo tileInfo = loadedTileInfos.get(index);
