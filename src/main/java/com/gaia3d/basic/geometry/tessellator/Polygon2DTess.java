@@ -121,7 +121,7 @@ public class Polygon2DTess {
                 positivePoints.add(i);
             }
 
-            double angRad = Math.acos(dot); // because v1 and v2 are normalized
+            double angRad = Math.acos(Math.max(-1.0, Math.min(1.0, dot))); // because v1 and v2 are normalized (clamped against rounding)
             angRadSum += (float) (angRad * cross);
 
 //            // TODO: check if this is necessary

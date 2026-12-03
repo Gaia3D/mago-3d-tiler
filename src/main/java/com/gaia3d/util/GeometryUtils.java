@@ -607,22 +607,25 @@ public class GeometryUtils {
                 continue;
             }
 
-            if (!currPoint.equals(firstPoint) && !currPoint.equals(lastPoint)) {
-
-                if (GeometryUtils.areAproxEqualsPoints3d(currPoint, firstPoint, error)) {
-                    // the polygon is uroborus
-                    continue;
-                }
-
-                if (GeometryUtils.areAproxEqualsPoints3d(currPoint, lastPoint, error)) {
-                    // the point is the same as the last point
-                    continue;
-                }
-
-                cleanPointsArray.add(currPoint);
-                lastPoint = currPoint;
+            if (currPoint.equals(lastPoint) || GeometryUtils.areAproxEqualsPoints3d(currPoint, lastPoint, error)) {
+                // the point is the same as the last point
+                continue;
             }
 
+            // Note : a point equal to the first point is valid in the middle of the ring (e.g. the bridge vertex of a hole merged into the
+            // outer ring is visited twice). Only the closing duplicate(s) at the end of the ring are removed (uroborus).
+            cleanPointsArray.add(currPoint);
+            lastPoint = currPoint;
+        }
+
+        // the polygon is uroborus : remove the closing duplicate(s)
+        while (cleanPointsArray.size() > 1) {
+            Vector3d tailPoint = cleanPointsArray.get(cleanPointsArray.size() - 1);
+            if (tailPoint.equals(firstPoint) || GeometryUtils.areAproxEqualsPoints3d(tailPoint, firstPoint, error)) {
+                cleanPointsArray.remove(cleanPointsArray.size() - 1);
+            } else {
+                break;
+            }
         }
 
         // now, erase colineal points
@@ -727,7 +730,7 @@ public class GeometryUtils {
             cross.normalize();
 
             double dotProd = v1.dot(v2);
-            double angRad = Math.acos(dotProd); // because v1 and v2 are normalized
+            double angRad = Math.acos(Math.max(-1.0, Math.min(1.0, dotProd))); // because v1 and v2 are normalized (clamped against rounding)
 
             resultNormal.add(cross.x * angRad, cross.y * angRad, cross.z * angRad);
         }
@@ -735,6 +738,39 @@ public class GeometryUtils {
         resultNormal.normalize();
     }
 
+    /**
+     * Calculates the polygon normal by Newell's method (sum over all edges).
+     * Robust against collinear or nearly collinear vertices. The result is not normalized when the polygon is degenerate (zero vector).
+     */
+    public static Vector3d calculateNewellNormal3D(List<Vector3d> polygon, Vector3d resultNormal) {
+        if (resultNormal == null) {
+            resultNormal = new Vector3d();
+        }
+        resultNormal.set(0.0, 0.0, 0.0);
+        int pointsCount = polygon.size();
+        if (pointsCount < 3) {
+            return resultNormal;
+        }
+
+        // use the 1rst point as origin to reduce the precision loss with big coordinates
+        Vector3d origin = polygon.get(0);
+        double nx = 0.0, ny = 0.0, nz = 0.0;
+        for (int i = 0; i < pointsCount; i++) {
+            Vector3d curr = polygon.get(i);
+            Vector3d next = polygon.get(getNextIdx(i, pointsCount));
+            double cx = curr.x - origin.x, cy = curr.y - origin.y, cz = curr.z - origin.z;
+            double ux = next.x - origin.x, uy = next.y - origin.y, uz = next.z - origin.z;
+            nx += (cy - uy) * (cz + uz);
+            ny += (cz - uz) * (cx + ux);
+            nz += (cx - ux) * (cy + uy);
+        }
+        resultNormal.set(nx, ny, nz);
+        double length = resultNormal.length();
+        if (length > 0.0 && Double.isFinite(length)) {
+            resultNormal.div(length);
+        }
+        return resultNormal;
+    }
 
     public static PlaneType getBestPlaneToProject(Vector3d normal) {
 
