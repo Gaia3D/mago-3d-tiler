@@ -101,6 +101,13 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
   - hole bridges crossing other holes, and holes with the same winding as the outer ring
   - walls collapsing when their first vertex is nearly collinear, walls at exactly 45° being dropped, and NaN normals
   - empty holes failing the file
+- Fixed implicit tiling:
+  - point cloud tiles: the implicit root used the fitted region while the octree splits the cube, so most points were outside their implicit tile (up to 93 m); the root is the cube now and each tile keeps its fitted region and its own geometric error as `TILE_BOUNDING_REGION` / `TILE_GEOMETRIC_ERROR` metadata
+  - batched and instanced objects reaching beyond their tile (up to 115 m, they go to the child holding their center): each tile writes the region of its objects as `TILE_BOUNDING_REGION` metadata
+  - the point cloud implicit root error matches the octree nodes on average instead of twice the largest child
+  - batched ADD with `--minLod` above 0 dropping small objects at the last level, and `availableLevels` counting levels without tiles
+  - subtrees use constant availability when no tile or every tile is available
+  - `--implicitSubtreeLevels` outside 1–10 and implicit tiling with `--tilesVersion 1.0` are rejected before the conversion
 - Fixed quantized nodes keeping a rotation next to their matrix (b3dm 1.0 with `--quantize`); the node transform is now part of the matrix.
 - Fixed empty `extensionsUsed`/`extensionsRequired` arrays in the photogrammetry `tileset.json`.
 - Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.

@@ -211,6 +211,15 @@ public class GlobalOptions {
         } else {
             instance.setImplicitSubtreeLevels(GlobalConstants.DEFAULT_IMPLICIT_SUBTREE_LEVELS);
         }
+        if (instance.getTilingMode() == TilingMode.IMPLICIT) {
+            int subtreeLevels = instance.getImplicitSubtreeLevels();
+            if (subtreeLevels < 1 || subtreeLevels > 10) {
+                throw new IllegalArgumentException("--implicitSubtreeLevels must be between 1 and 10, not " + subtreeLevels + ".");
+            }
+            if ("1.0".equals(instance.getTilesVersion())) {
+                throw new IllegalArgumentException("Implicit tiling needs 3D Tiles 1.1; use --tilingMode explicit for --tilesVersion 1.0.");
+            }
+        }
 
         boolean isRecursive;
         if (command.hasOption(ProcessOptions.RECURSIVE.getLongName())) {

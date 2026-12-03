@@ -26,12 +26,15 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 
 @Slf4j
 public abstract class AbstractImplicitModelTiler extends DefaultTiler implements Tiler {
     protected final GlobalOptions globalOptions = GlobalOptions.getInstance();
     private List<ImplicitSubtreeArtifact> implicitSubtreeArtifacts = List.of();
+    private final Map<TileInfo, GaiaBoundingBox> cartographicBoundingBoxes = new IdentityHashMap<>();
 
     @Override
     public Tileset run(List<TileInfo> tileInfos) {
@@ -74,11 +77,14 @@ public abstract class AbstractImplicitModelTiler extends DefaultTiler implements
 
         ImplicitSubtreeBuilder subtreeBuilder = new ImplicitSubtreeBuilder("R", globalOptions.getImplicitSubtreeLevels(), SubdivisionScheme.QUADTREE);
         List<ContentInfo> contentInfos = new ArrayList<>();
-        int maxLevel = buildImplicitTiles(tileInfos, squareBoundingBox, ImplicitTileCoordinate.root(), subtreeBuilder, contentInfos);
-        implicitTiling.setAvailableLevels(maxLevel + 1);
+        buildImplicitTiles(tileInfos, squareBoundingBox, ImplicitTileCoordinate.root(), subtreeBuilder, contentInfos);
+        implicitTiling.setAvailableLevels(subtreeBuilder.maxAvailableLevel() + 1);
         implicitSubtreeArtifacts = subtreeBuilder.build();
 
         TilesetV2 tileset = new TilesetV2();
+        if (subtreeBuilder.hasTileMetadata()) {
+            tileset.setSchema(subtreeBuilder.tileMetadataSchema());
+        }
         tileset.setAsset(new AssetV2());
         tileset.setGeometricError(tilesetGeometricError);
         tileset.setRoot(root);
@@ -156,6 +162,10 @@ public abstract class AbstractImplicitModelTiler extends DefaultTiler implements
     private int buildImplicitTiles(List<TileInfo> tileInfos, GaiaBoundingBox cellBoundingBox, ImplicitTileCoordinate coordinate,
                                    ImplicitSubtreeBuilder subtreeBuilder, List<ContentInfo> contentInfos) {
         int maxDepth = globalOptions.getMaxNodeDepth();
+        // objects go to the child holding their center, so they may reach beyond the cell: the tile region covers them
+        GaiaBoundingBox tileRegion = cellBoundingBox.clone();
+        tileRegion.addBoundingBox(calcCartographicBoundingBox(tileInfos));
+        subtreeBuilder.setTileBoundingRegion(coordinate, toRegion(tileRegion));
         SplitResult splitResult = split(tileInfos, cellBoundingBox);
         boolean canSplit = depth(coordinate) < maxDepth
                 && shouldSplit(tileInfos, cellBoundingBox, depth(coordinate))
@@ -226,7 +236,25 @@ public abstract class AbstractImplicitModelTiler extends DefaultTiler implements
     }
 
     private GaiaBoundingBox toCartographicBoundingBox(TileInfo tileInfo) {
-        return tileInfo.getBoundingBox().convertLocalToLonlatBoundingBox(tileInfo.getTileTransformInfo().getPosition());
+        return cartographicBoundingBoxes.computeIfAbsent(tileInfo,
+                key -> key.getBoundingBox().convertLocalToLonlatBoundingBox(key.getTileTransformInfo().getPosition()));
+    }
+
+    /**
+     * The union of the longitude/latitude boxes of the tile infos, each converted once.
+     */
+    @Override
+    protected GaiaBoundingBox calcCartographicBoundingBox(List<TileInfo> tileInfos) {
+        GaiaBoundingBox boundingBox = new GaiaBoundingBox();
+        for (TileInfo tileInfo : tileInfos) {
+            boundingBox.addBoundingBox(toCartographicBoundingBox(tileInfo));
+        }
+        return boundingBox;
+    }
+
+    private static double[] toRegion(GaiaBoundingBox boundingBox) {
+        return new double[]{Math.toRadians(boundingBox.getMinX()), Math.toRadians(boundingBox.getMinY()),
+                Math.toRadians(boundingBox.getMaxX()), Math.toRadians(boundingBox.getMaxY()), boundingBox.getMinZ(), boundingBox.getMaxZ()};
     }
 
     private GaiaBoundingBox squareXY(GaiaBoundingBox boundingBox) {
@@ -287,7 +315,9 @@ public abstract class AbstractImplicitModelTiler extends DefaultTiler implements
                 java.nio.file.Files.createDirectories(subtreeFile.toPath().getParent());
                 java.nio.file.Files.createDirectories(bufferFile.toPath().getParent());
                 objectMapper.writeValue(subtreeFile, artifact.subtree());
-                java.nio.file.Files.write(bufferFile.toPath(), artifact.availabilityBuffer());
+                if (artifact.availabilityBuffer() != null) {
+                    java.nio.file.Files.write(bufferFile.toPath(), artifact.availabilityBuffer());
+                }
             } catch (IOException e) {
                 throw new TileProcessingException("Failed to write implicit subtree: " + artifact.subtreeUri(), e);
             }

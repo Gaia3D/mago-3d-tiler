@@ -6,6 +6,8 @@ import com.gaia3d.process.tileprocess.tile.tileset.subtree.SubtreeBuffer;
 import com.gaia3d.process.tileprocess.tile.tileset.subtree.SubtreeBufferView;
 
 import java.io.ByteArrayOutputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.util.*;
 
 public class ImplicitSubtreeBuilder {
@@ -14,6 +16,8 @@ public class ImplicitSubtreeBuilder {
     private final SubdivisionScheme subdivisionScheme;
     private final Set<ImplicitTileCoordinate> availableTiles = new HashSet<>();
     private final Set<ImplicitTileCoordinate> availableContents = new HashSet<>();
+    private final Map<ImplicitTileCoordinate, double[]> tileBoundingRegions = new HashMap<>();
+    private final Map<ImplicitTileCoordinate, Double> tileGeometricErrors = new HashMap<>();
 
     public ImplicitSubtreeBuilder(String rootCode, int subtreeLevels) {
         this(rootCode, subtreeLevels, SubdivisionScheme.OCTREE);
@@ -33,6 +37,42 @@ public class ImplicitSubtreeBuilder {
         for (int level = 0; level <= coordinate.level(); level++) {
             availableTiles.add(coordinate.ancestor(level));
         }
+    }
+
+    /**
+     * The bounding region of a tile, [west, south, east, north] in radians and [minimum, maximum] height in meters,
+     * written as TILE_BOUNDING_REGION metadata (it may reach beyond the region the subdivision gives the tile).
+     */
+    public void setTileBoundingRegion(ImplicitTileCoordinate coordinate, double[] region) {
+        tileBoundingRegions.put(coordinate, region.clone());
+    }
+
+    /**
+     * The geometric error of a tile, written as TILE_GEOMETRIC_ERROR metadata.
+     */
+    public void setTileGeometricError(ImplicitTileCoordinate coordinate, double geometricError) {
+        tileGeometricErrors.put(coordinate, geometricError);
+    }
+
+    /**
+     * The deepest level with an available tile (availableLevels is one more).
+     */
+    public int maxAvailableLevel() {
+        return availableTiles.stream().mapToInt(ImplicitTileCoordinate::level).max().orElse(0);
+    }
+
+    /**
+     * Whether the tiles carry metadata, so the tileset needs the schema of {@link ImplicitTileMetadata}.
+     */
+    public boolean hasTileMetadata() {
+        return !tileBoundingRegions.isEmpty() || !tileGeometricErrors.isEmpty();
+    }
+
+    /**
+     * The tileset schema for the metadata of these tiles.
+     */
+    public Map<String, Object> tileMetadataSchema() {
+        return ImplicitTileMetadata.schema(!tileBoundingRegions.isEmpty(), !tileGeometricErrors.isEmpty());
     }
 
     public List<ImplicitSubtreeArtifact> build() {
@@ -90,27 +130,90 @@ public class ImplicitSubtreeBuilder {
             childSubtreeBits.set(bitIndex);
         }
 
-        byte[] tileAvailabilityBytes = tileBits.toByteArray();
-        byte[] contentAvailabilityBytes = contentBits.toByteArray();
-        byte[] childSubtreeAvailabilityBytes = childSubtreeBits.toByteArray();
-
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         List<SubtreeBufferView> bufferViews = new ArrayList<>();
-        appendAligned(buffer, bufferViews, tileAvailabilityBytes);
-        appendAligned(buffer, bufferViews, contentAvailabilityBytes);
-        appendAligned(buffer, bufferViews, childSubtreeAvailabilityBytes);
+        Availability tileAvailability = availability(tileBits, tileAvailabilityLength(), buffer, bufferViews);
+        Availability contentAvailability = availability(contentBits, tileAvailabilityLength(), buffer, bufferViews);
+        Availability childSubtreeAvailability = availability(childSubtreeBits, childSubtreeAvailabilityLength(), buffer, bufferViews);
+        Map<String, Object> propertyTable = tilePropertyTable(subtreeRoot, buffer, bufferViews);
 
         String subtreeUri = subtreeUri(subtreeRoot);
         String bufferUri = bufferUri(subtreeRoot);
 
         Subtree subtree = new Subtree();
-        subtree.setBuffers(List.of(new SubtreeBuffer(bufferUri.substring(bufferUri.lastIndexOf('/') + 1), buffer.size())));
-        subtree.setBufferViews(bufferViews);
-        subtree.setTileAvailability(Availability.bitstream(0, tileBits.count()));
-        subtree.setContentAvailability(List.of(Availability.bitstream(1, contentBits.count())));
-        subtree.setChildSubtreeAvailability(Availability.bitstream(2, childSubtreeBits.count()));
+        if (buffer.size() > 0) {
+            subtree.setBuffers(List.of(new SubtreeBuffer(bufferUri.substring(bufferUri.lastIndexOf('/') + 1), buffer.size())));
+            subtree.setBufferViews(bufferViews);
+        }
+        subtree.setTileAvailability(tileAvailability);
+        subtree.setContentAvailability(List.of(contentAvailability));
+        subtree.setChildSubtreeAvailability(childSubtreeAvailability);
+        if (propertyTable != null) {
+            subtree.setPropertyTables(List.of(propertyTable));
+            subtree.setTileMetadata(0);
+        }
 
-        return new ImplicitSubtreeArtifact(subtreeUri, bufferUri, subtree, buffer.toByteArray());
+        return new ImplicitSubtreeArtifact(subtreeUri, bufferUri, subtree, buffer.size() > 0 ? buffer.toByteArray() : null);
+    }
+
+    /**
+     * A constant when no bit or every bit is set, a bitstream otherwise.
+     */
+    private Availability availability(Bitset bits, int bitLength, ByteArrayOutputStream buffer, List<SubtreeBufferView> bufferViews) {
+        if (bits.count() == 0) {
+            return Availability.constant(0);
+        }
+        if (bits.count() == bitLength) {
+            return Availability.constant(1);
+        }
+        appendAligned(buffer, bufferViews, bits.toByteArray());
+        return Availability.bitstream(bufferViews.size() - 1, bits.count());
+    }
+
+    /**
+     * The metadata of the available tiles of a subtree, in the order of their availability bits, or null without
+     * metadata. Every available tile needs a value for each property, as the schema declares it for all tables.
+     */
+    private Map<String, Object> tilePropertyTable(ImplicitTileCoordinate subtreeRoot, ByteArrayOutputStream buffer, List<SubtreeBufferView> bufferViews) {
+        if (!hasTileMetadata()) {
+            return null;
+        }
+        List<ImplicitTileCoordinate> tiles = availableTiles.stream()
+                .filter(coordinate -> isInsideSubtree(subtreeRoot, coordinate))
+                .sorted(Comparator.comparingInt(coordinate -> availabilityBitIndex(subtreeRoot, coordinate)))
+                .toList();
+        if (tiles.isEmpty()) {
+            return null;
+        }
+
+        Map<String, Object> properties = new LinkedHashMap<>();
+        if (!tileBoundingRegions.isEmpty()) {
+            requireValues(tiles, tileBoundingRegions, ImplicitTileMetadata.BOUNDING_REGION);
+            ByteBuffer values = ByteBuffer.allocate(tiles.size() * 6 * Double.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+            tiles.forEach(coordinate -> {
+                for (double value : tileBoundingRegions.get(coordinate)) {
+                    values.putDouble(value);
+                }
+            });
+            appendAligned(buffer, bufferViews, values.array());
+            properties.put(ImplicitTileMetadata.BOUNDING_REGION, Map.of("values", bufferViews.size() - 1));
+        }
+        if (!tileGeometricErrors.isEmpty()) {
+            requireValues(tiles, tileGeometricErrors, ImplicitTileMetadata.GEOMETRIC_ERROR);
+            ByteBuffer values = ByteBuffer.allocate(tiles.size() * Double.BYTES).order(ByteOrder.LITTLE_ENDIAN);
+            tiles.forEach(coordinate -> values.putDouble(tileGeometricErrors.get(coordinate)));
+            appendAligned(buffer, bufferViews, values.array());
+            properties.put(ImplicitTileMetadata.GEOMETRIC_ERROR, Map.of("values", bufferViews.size() - 1));
+        }
+        if (properties.isEmpty()) {
+            return null;
+        }
+
+        Map<String, Object> propertyTable = new LinkedHashMap<>();
+        propertyTable.put("class", ImplicitTileMetadata.CLASS_NAME);
+        propertyTable.put("count", tiles.size());
+        propertyTable.put("properties", properties);
+        return propertyTable;
     }
 
     private boolean isInsideSubtree(ImplicitTileCoordinate subtreeRoot, ImplicitTileCoordinate coordinate) {
@@ -188,6 +291,14 @@ public class ImplicitSubtreeBuilder {
             return "subtrees/" + rootCode + "/" + coordinate.level() + "/" + coordinate.x() + "/" + coordinate.y() + ".bin";
         }
         return "subtrees/" + rootCode + "/" + coordinate.level() + "/" + coordinate.x() + "/" + coordinate.y() + "/" + coordinate.z() + ".bin";
+    }
+
+    private static void requireValues(List<ImplicitTileCoordinate> tiles, Map<ImplicitTileCoordinate, ?> values, String property) {
+        for (ImplicitTileCoordinate tile : tiles) {
+            if (!values.containsKey(tile)) {
+                throw new IllegalStateException("No " + property + " for the available implicit tile " + tile);
+            }
+        }
     }
 
     private static class Bitset {

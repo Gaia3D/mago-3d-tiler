@@ -21,6 +21,7 @@ public class TilesetV2 extends Tileset {
     private List<String> extensionsUsed = new ArrayList<>();
     private List<String> extensionsRequired = new ArrayList<>();
     private Map<String, Object> extensions = new HashMap<>();
+    private Map<String, Object> schema;
 
     public TilesetV2() {
         this.asset = new AssetV1();

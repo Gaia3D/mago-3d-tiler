@@ -206,6 +206,9 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
         for (Node implicitRoot : root.getChildren()) {
             subtreeArtifacts.addAll(prepareImplicitRoot(implicitRoot, contentInfos));
         }
+        if (tileset instanceof TilesetV2 tilesetV2) {
+            tilesetV2.setSchema(ImplicitTileMetadata.schema(true, true));
+        }
         implicitSubtreeArtifacts = subtreeArtifacts;
         return new TilesetBuildResult(tileset, contentInfos);
     }
@@ -216,8 +219,14 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
         int subtreeLevels = globalOptions.getImplicitSubtreeLevels();
 
         ImplicitSubtreeBuilder subtreeBuilder = new ImplicitSubtreeBuilder(rootCode, subtreeLevels);
-        int maxLevel = collectImplicitContent(implicitRoot, rootCode, ImplicitTileCoordinate.root(), subtreeBuilder, contentInfos);
+        collectImplicitContent(implicitRoot, rootCode, ImplicitTileCoordinate.root(), subtreeBuilder, contentInfos);
         adjustImplicitRootGeometricError(implicitRoot);
+        // the octree splits the cube, so the implicit subdivision has to start from the cube; the fitted region of each
+        // tile is kept as TILE_BOUNDING_REGION metadata
+        GaiaBoundingBox cubeBoundingBox = implicitRoot.getBoundingBox();
+        if (cubeBoundingBox != null) {
+            implicitRoot.setBoundingVolume(new BoundingVolume(cubeBoundingBox, BoundingVolume.BoundingVolumeType.REGION));
+        }
 
         Content contentTemplate = new Content();
         contentTemplate.setUri("data/" + rootCode + "/{level}/{x}/{y}/{z}.glb");
@@ -226,7 +235,7 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
 
         ImplicitTiling implicitTiling = new ImplicitTiling();
         implicitTiling.setSubdivisionScheme(SubdivisionScheme.OCTREE);
-        implicitTiling.setAvailableLevels(maxLevel + 1);
+        implicitTiling.setAvailableLevels(subtreeBuilder.maxAvailableLevel() + 1);
         implicitTiling.setSubtreeLevels(subtreeLevels);
         implicitTiling.setSubtrees(new TemplateUri("subtrees/" + rootCode + "/{level}/{x}/{y}/{z}.json"));
         implicitRoot.setImplicitTiling(implicitTiling);
@@ -234,26 +243,36 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
         return subtreeBuilder.build();
     }
 
+    /**
+     * The geometric error of the implicit root. Implicit tiles halve it at every level while the octree nodes do not,
+     * so it is the error that matches the nodes on average (the geometric mean of node error times 2^level); viewers
+     * that read TILE_GEOMETRIC_ERROR metadata use the error of each node.
+     */
     private void adjustImplicitRootGeometricError(Node implicitRoot) {
-        List<Node> children = implicitRoot.getChildren();
-        if (children == null || children.isEmpty()) {
+        double[] logSum = {0.0d};
+        int[] count = {0};
+        accumulateLogGeometricError(implicitRoot, 0, logSum, count);
+        if (count[0] == 0) {
             return;
         }
-
-        double maxChildGeometricError = children.stream()
-                .mapToDouble(Node::getGeometricError)
-                .max()
-                .orElse(0.0d);
-        if (maxChildGeometricError <= 0.0d) {
-            return;
-        }
-
-        double adjustedGeometricError = maxChildGeometricError * 2.0d;
+        double adjustedGeometricError = Math.exp(logSum[0] / count[0]);
         log.debug("[Tile][Implicit] Adjust root geometricError: {} -> {} ({})",
                 implicitRoot.getGeometricError(),
                 adjustedGeometricError,
                 implicitRoot.getNodeCode());
         implicitRoot.setGeometricError(adjustedGeometricError);
+    }
+
+    private void accumulateLogGeometricError(Node node, int level, double[] logSum, int[] count) {
+        if (node.getContent() != null && node.getGeometricError() > 0.0d) {
+            logSum[0] += Math.log(node.getGeometricError()) + level * Math.log(2.0d);
+            count[0]++;
+        }
+        if (node.getChildren() != null) {
+            for (Node child : node.getChildren()) {
+                accumulateLogGeometricError(child, level + 1, logSum, count);
+            }
+        }
     }
 
     private int collectImplicitContent(Node node, String rootCode, ImplicitTileCoordinate coordinate, ImplicitSubtreeBuilder subtreeBuilder, List<ContentInfo> contentInfos) {
@@ -265,6 +284,10 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
             contentInfos.add(contentInfo);
             subtreeBuilder.addContent(coordinate);
         }
+        if (node.getBoundingVolume() != null && node.getBoundingVolume().getRegion() != null) {
+            subtreeBuilder.setTileBoundingRegion(coordinate, node.getBoundingVolume().getRegion());
+        }
+        subtreeBuilder.setTileGeometricError(coordinate, node.getGeometricError());
 
         if (node.getChildren() == null) {
             return maxLevel;
@@ -299,7 +322,9 @@ public class PointCloudTiler extends DefaultTiler implements Tiler {
                 Files.createDirectories(subtreeFile.toPath().getParent());
                 Files.createDirectories(bufferFile.toPath().getParent());
                 objectMapper.writeValue(subtreeFile, artifact.subtree());
-                Files.write(bufferFile.toPath(), artifact.availabilityBuffer());
+                if (artifact.availabilityBuffer() != null) {
+                    Files.write(bufferFile.toPath(), artifact.availabilityBuffer());
+                }
             } catch (IOException e) {
                 throw new TileProcessingException("Failed to write implicit subtree: " + artifact.subtreeUri(), e);
             }
