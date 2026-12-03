@@ -45,7 +45,10 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
   KML files are read with a streaming XML parser: every placemark and model at any depth of documents and folders, prefixed (`kml:`) elements, and `ExtendedData` as instance attributes. Batched KML input no longer stops at the first placemark, and a `Folder` root no longer fails for i3dm.
 
 - **Filling Polygons with Instances**  
-  Polygons are filled on a jittered grid in parallel, and the instances of a feature share one attribute map; the model is prepared once instead of once per instance. A 4 km² forest of 4 million trees with 15 attributes converts in about 2 minutes with `-Xmx8g`, where 1.17 ran out of memory (#133).
+  Polygons are filled on a jittered grid in parallel, and the instances of a feature share one attribute map; the model is prepared once instead of once per instance. The instance tree reuses one longitude/latitude box per instance and builds sibling subtrees in parallel. A 4 km² forest of 4 million trees with 15 attributes converts in about 1 minute with `-Xmx8g`, where 1.17 ran out of memory (#133).
+
+- **Faster Extruded Buildings**  
+  SHP and GeoPackage buildings are written to temp files on `--multiThreadCount` threads while the next ones are extruded: 650,000 buildings in 67 s instead of 133 s with 3 threads.
 
 ## [Behavior Changes]
 

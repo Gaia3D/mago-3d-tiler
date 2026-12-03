@@ -28,6 +28,8 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.RecursiveAction;
 
 /**
  * Explicit i3dm tiling for the i3dm and forest outputs.
@@ -71,6 +73,7 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
             instanceGeometricError = maximumGeometricError;
         }
         InstanceRanks.assign(tileInfos);
+        cacheLonLatBoundingBoxes(tileInfos);
 
         GaiaBoundingBox globalBoundingBox = calcCartographicBoundingBox(tileInfos);
         Matrix4d transformMatrix = getTransformMatrixFromCartographic(globalBoundingBox);
@@ -83,7 +86,12 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
         root.setTransformMatrix(transformMatrix, globalOptions.isClassicTransformMatrix());
         root.setGeometricError(instanceGeometricError * 2);
 
-        createNode(root, tileInfos, 0, 0);
+        ForkJoinPool pool = new ForkJoinPool(Math.max(1, globalOptions.getMultiThreadCount()));
+        try {
+            pool.invoke(new NodeTask(root, tileInfos, 0, 0));
+        } finally {
+            pool.shutdown();
+        }
 
         Tileset tileset;
         if ("1.0".equals(globalOptions.getTilesVersion())) {
@@ -150,12 +158,64 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
     }
 
     /**
+     * The longitude/latitude box of every instance, computed once (in parallel) instead of at every level of the tree.
+     */
+    private void cacheLonLatBoundingBoxes(List<TileInfo> tileInfos) {
+        ForkJoinPool pool = new ForkJoinPool(Math.max(1, globalOptions.getMultiThreadCount()));
+        try {
+            pool.submit(() -> tileInfos.parallelStream().forEach(tileInfo -> tileInfo.setCartographicBBox(
+                    tileInfo.getBoundingBox().convertLocalToLonlatBoundingBox(tileInfo.getTileTransformInfo().getPosition())))).join();
+        } finally {
+            pool.shutdown();
+        }
+    }
+
+    @Override
+    protected GaiaBoundingBox calcCartographicBoundingBox(List<TileInfo> tileInfos) {
+        GaiaBoundingBox boundingBox = new GaiaBoundingBox();
+        for (TileInfo tileInfo : tileInfos) {
+            boundingBox.addBoundingBox(lonLatBoundingBox(tileInfo));
+        }
+        return boundingBox;
+    }
+
+    private static GaiaBoundingBox lonLatBoundingBox(TileInfo tileInfo) {
+        GaiaBoundingBox cached = tileInfo.getCartographicBBox();
+        return cached != null ? cached : tileInfo.getBoundingBox().convertLocalToLonlatBoundingBox(tileInfo.getTileTransformInfo().getPosition());
+    }
+
+    /**
+     * Builds the subtree of a node; the subtrees of sibling nodes are independent and built in parallel. A node adds its
+     * children before their subtrees are built, so the order of the tree does not depend on the threads.
+     */
+    private final class NodeTask extends RecursiveAction {
+        private final Node parentNode;
+        private final List<TileInfo> tileInfos;
+        private final int shownRank;
+        private final int nodeDepth;
+
+        private NodeTask(Node parentNode, List<TileInfo> tileInfos, int shownRank, int nodeDepth) {
+            this.parentNode = parentNode;
+            this.tileInfos = tileInfos;
+            this.shownRank = shownRank;
+            this.nodeDepth = nodeDepth;
+        }
+
+        @Override
+        protected void compute() {
+            invokeAll(createNode(parentNode, tileInfos, shownRank, nodeDepth));
+        }
+    }
+
+    /**
      * @param shownRank instances ranked below it are shown by an ancestor content node (REPLACE: they stay in the
      *                  subset, ADD: they are already in the tileset)
+     * @return the subtrees of the children still to build
      */
-    private void createNode(Node parentNode, List<TileInfo> tileInfos, int shownRank, int nodeDepth) {
+    private List<NodeTask> createNode(Node parentNode, List<TileInfo> tileInfos, int shownRank, int nodeDepth) {
+        List<NodeTask> subtrees = new ArrayList<>();
         if (tileInfos.isEmpty()) {
-            return;
+            return subtrees;
         }
         BoundingVolume squareBoundingVolume = parentNode.getBoundingVolume().createSquareBoundingVolume();
         boolean isContentPhase = parentNode.getNodeCode().contains("C");
@@ -166,12 +226,12 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
             if (contentNode != null) {
                 parentNode.getChildren().add(contentNode.node());
             }
-            return;
+            return subtrees;
         }
 
         GaiaBoundingBox gaiaBoundingBox = calcCartographicBoundingBox(tileInfos);
         boolean tooLarge = tileInfos.size() > globalOptions.getMaxInstance() || gaiaBoundingBox.getLongestDistance() > maximumDistance;
-        List<List<TileInfo>> childrenScenes = tileInfos.size() > 1 ? squareBoundingVolume.distributeScene(tileInfos) : List.of(tileInfos);
+        List<List<TileInfo>> childrenScenes = tileInfos.size() > 1 ? squareBoundingVolume.distributeScene(tileInfos, Instanced3DModelExplicitTiler::lonLatBoundingBox) : List.of(tileInfos);
         for (int index = 0; index < childrenScenes.size(); index++) {
             List<TileInfo> childTileInfos = childrenScenes.get(index);
             if (childTileInfos.isEmpty()) {
@@ -180,7 +240,7 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
             if (tooLarge && !isContentPhase) {
                 Node childNode = createLogicalNode(parentNode, childTileInfos, index);
                 parentNode.getChildren().add(childNode);
-                createNode(childNode, childTileInfos, shownRank, nodeDepth + 1);
+                subtrees.add(new NodeTask(childNode, childTileInfos, shownRank, nodeDepth + 1));
                 continue;
             }
             ContentNode contentNode = createContentNode(parentNode, childTileInfos, shownRank, index, false);
@@ -191,9 +251,10 @@ public class Instanced3DModelExplicitTiler extends DefaultTiler implements Tiler
             if (!contentNode.terminal()) {
                 int childShownRank = contentNode.shownRank();
                 List<TileInfo> nextTileInfos = globalOptions.isRefineAdd() ? unshown(childTileInfos, childShownRank) : childTileInfos;
-                createNode(contentNode.node(), nextTileInfos, childShownRank, nodeDepth + 1);
+                subtrees.add(new NodeTask(contentNode.node(), nextTileInfos, childShownRank, nodeDepth + 1));
             }
         }
+        return subtrees;
     }
 
     private static List<TileInfo> unshown(List<TileInfo> tileInfos, int shownRank) {

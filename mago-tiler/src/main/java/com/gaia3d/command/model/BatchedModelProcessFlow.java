@@ -103,6 +103,7 @@ public class BatchedModelProcessFlow implements ProcessFlow {
                 .minimumHeightValue(globalOptions.getMinimumHeight())
                 .skirtHeight(globalOptions.getSkirtHeight())
                 .flipCoordinate(globalOptions.isFlipCoordinate())
+                .threadCount(globalOptions.getMultiThreadCount())
                 .forceCrs(globalOptions.isForceCrs())
                 .overrideAltitude(globalOptions.getCommandLine() != null && globalOptions.getCommandLine().hasOption(ProcessOptions.ABSOLUTE_ALTITUDE.getLongName()))
                 .build();
