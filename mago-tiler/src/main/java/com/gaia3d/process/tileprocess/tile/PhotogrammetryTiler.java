@@ -25,7 +25,6 @@ import com.gaia3d.basic.types.LevelOfDetail;
 import com.gaia3d.basic.types.TextureType;
 import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.command.mago.GlobalOptions;
-import com.gaia3d.command.mago.ProcessOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.PhotogrammetryBatcher;
 import com.gaia3d.process.tileprocess.Tiler;
@@ -46,7 +45,6 @@ import com.gaia3d.render.MagoReTextureByObliqueCamera;
 import com.gaia3d.util.GlobeUtils;
 import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.cli.CommandLine;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.joml.Vector3i;
@@ -110,14 +108,18 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
     }
 
     /**
-     * Thread count for a photogrammetry stage: the '--multiThreadCount' value when it is given, otherwise the stage default.
+     * Thread count of every photogrammetry stage: '--multiThreadCount' (default: half of the CPU cores, at most 3).
      */
+    protected int getStageThreadCount() {
+        return Math.max(1, globalOptions.getMultiThreadCount());
+    }
+
+    /**
+     * @deprecated every stage uses {@link #getStageThreadCount()}; the stage default is ignored
+     */
+    @Deprecated
     protected int getStageThreadCount(int defaultThreadCount) {
-        CommandLine commandLine = globalOptions.getCommandLine();
-        if (commandLine != null && commandLine.hasOption(ProcessOptions.MULTI_THREAD_COUNT.getLongName())) {
-            return Math.max(1, globalOptions.getMultiThreadCount());
-        }
-        return defaultThreadCount;
+        return getStageThreadCount();
     }
 
     /**
@@ -221,7 +223,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
             jobs.add(new IntegralReMeshMT.NodeJob(order, node, sceneInfos, nodeBBoxLC, getNodeTransformMatrixCopy(node), 512, globalOptions.getOutputPath(), nodeName, lod));
         }
 
-        IntegralReMeshMT integralReMeshMT = new IntegralReMeshMT(getStageThreadCount(4));
+        IntegralReMeshMT integralReMeshMT = new IntegralReMeshMT(getStageThreadCount());
         integralReMeshMT.process(jobs, reMeshParams, result -> consumeIntegralResult(result.node(), result.halfEdgeScene(), lod, nodeDepth, result.order()));
         return false;
     }
@@ -254,7 +256,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
             jobs.add(new IntegralDecimateMT.NodeJob(order, node, sceneInfos, nodeBBoxLC, getNodeTransformMatrixCopy(node), 512, globalOptions.getOutputPath(), nodeName, lod));
         }
 
-        IntegralDecimateMT integralDecimateMT = new IntegralDecimateMT(getStageThreadCount(4));
+        IntegralDecimateMT integralDecimateMT = new IntegralDecimateMT(getStageThreadCount());
         integralDecimateMT.process(jobs, decimateParameters, reMeshParams, result -> consumeIntegralResult(result.node(), result.halfEdgeScene(), lod, nodeDepth, result.order()));
         return false;
     }
@@ -907,9 +909,9 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         DecimateParameters leafDecimateParameters = new DecimateParameters();
         leafDecimateParameters.setByLod(0);
         leafDecimateParameters.getWeldingParameters().setCheckTexCoords(true);
-        new LeafSceneDecimatorMT(getStageThreadCount(3)).decimateLeaf(tileInfosCopy, leafDecimateParameters);
+        new LeafSceneDecimatorMT(getStageThreadCount()).decimateLeaf(tileInfosCopy, leafDecimateParameters);
 
-        int multiThreadCount = globalOptions.getMultiThreadCount();
+        int multiThreadCount = getStageThreadCount();
         if (globalOptions.isHighDynamicRange()) {
             new HDRCorrectorByTrianglesMT(multiThreadCount, multiThreadCount).apply(tileInfos);
         }
@@ -918,7 +920,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         GaiaBoundingBox rootNodeBBoxLC = root.calculateLocalBoundingBox();
         int currDepth = projectMaxDepthIdx - lod;
         Map<Node, List<TileInfo>> nodeTileInfoMap = new HashMap<>();
-        CutAndScissorMTV2 cutAndScissorMTV2 = new CutAndScissorMTV2(getStageThreadCount(3));
+        CutAndScissorMTV2 cutAndScissorMTV2 = new CutAndScissorMTV2(getStageThreadCount());
         CutAndScissorMTV2.CutAndScissorResult cutScissorResult = cutAndScissorMTV2.apply(tileInfosCopy, root, projectMaxDepthIdx, rootNodeBBoxLC);
         mapLodToTileInfos = cutScissorResult.tileInfosByLod();
         Map<Integer, CutAndScissorMTV2.LodBoundaryAnchors> boundaryAnchorsByLod = cutScissorResult.boundaryAnchorsByLod();

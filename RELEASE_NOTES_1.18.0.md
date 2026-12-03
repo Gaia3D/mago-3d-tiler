@@ -62,6 +62,10 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
   - every `<Placemark>` with a `<Model>` is converted, not only the first one
   - `heading`, `tilt` and `roll` turn batched models and 3D Tiles 1.1 instances too (heading clockwise from north)
   - `absolute` altitudes are above sea level (geoid) without the terrain; `clampToGround` (the KML default) ignores the altitude
+- **Photogrammetry threads:** every photogrammetry stage uses `--multiThreadCount` (default: half of the CPU cores, at most 3); remesh and decimate used 4 threads and leaf decimate and scissoring 3 unless the option was given.
+- **CRS of GIS vector files:** each SHP, GeoJSON or GeoPackage file uses its own CRS (`.prj`, `crs`, SRS) unless `--crs`/`--proj` is given; an explicit `--crs 3857` is no longer replaced by the file's CRS.
+- **`--absoluteAltitude`** overrides the altitude column for extruded buildings and instances, as its help says.
+- **Shapefiles without `.cpg`** are read as CP949 when their `.dbf` is not valid UTF-8.
 - **Polygon instance fill (#133):**
   - one instance per `scale²/density` m² of the real area; the count used the Web Mercator area before, about 1.6x too many instances in Korea
   - instances keep their distance on a jittered grid instead of uniform random points, and neighbouring polygons do not double instances along a shared edge
@@ -79,6 +83,15 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed 3D Tiles 1.1 instances ignoring their heading (KML orientation and `--headingColumn`), and 1.0 instances keeping only the Z scale (`SCALE_NON_UNIFORM` is written when the scales differ).
 - Fixed 3D Tiles 1.1 metadata property ids with other characters than `[a-zA-Z0-9_]` (Korean column names, `-`); the column name is kept as the property name.
 - Fixed polygon instances failing for a GeoJSON without `crs` or a SHP without `.prj`, and a line feature failing the whole instance run (#133).
+- Fixed GIS vector input:
+  - upper-case `.SHP` files failing while reading the encoding, and `.cpg` values in lower case or with a BOM being ignored
+  - the CRS of the first file being used for every later file of a folder
+  - a blank or text altitude value aborting the conversion
+  - attribute filters missing upper-case columns and numbers written as `3.0`
+  - invalid polygons being dropped instead of repaired
+  - `--flipCoordinate` being ignored for instances
+  - pipes from longitude/latitude data placed at 0°, 0° without their depth offset, and a `name` column overwritten with null
+  - shapefiles staying open after an error
 - Fixed quantized nodes keeping a rotation next to their matrix (b3dm 1.0 with `--quantize`); the node transform is now part of the matrix.
 - Fixed empty `extensionsUsed`/`extensionsRequired` arrays in the photogrammetry `tileset.json`.
 - Fixed the photogrammetry node altitude being scaled as an angle and a degree/radian mix-up when choosing oblique cameras for retexturing.

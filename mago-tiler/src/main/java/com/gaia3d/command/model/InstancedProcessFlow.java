@@ -3,6 +3,7 @@ package com.gaia3d.command.model;
 import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.command.mago.GlobalOptions;
+import com.gaia3d.command.mago.ProcessOptions;
 import com.gaia3d.converter.Converter;
 import com.gaia3d.converter.Parametric3DOptions;
 import com.gaia3d.converter.assimp.AssimpConverter;
@@ -93,6 +94,8 @@ public class InstancedProcessFlow implements ProcessFlow {
                 .minimumHeightValue(globalOptions.getMinimumHeight())
                 .skirtHeight(globalOptions.getSkirtHeight())
                 .flipCoordinate(globalOptions.isFlipCoordinate())
+                .forceCrs(globalOptions.isForceCrs())
+                .overrideAltitude(globalOptions.getCommandLine() != null && globalOptions.getCommandLine().hasOption(ProcessOptions.ABSOLUTE_ALTITUDE.getLongName()))
                 .defaultDensity(GlobalConstants.DEFAULT_DENSITY)
                 .defaultDiameter(GlobalConstants.DEFAULT_DIAMETER)
                 .defaultHeight(GlobalConstants.DEFAULT_HEIGHT)
