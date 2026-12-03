@@ -1,5 +1,6 @@
 package com.gaia3d.converter.geopackage;
 
+import com.gaia3d.converter.FileCrs;
 import com.gaia3d.converter.AttributeFilter;
 import com.gaia3d.converter.Parametric3DOptions;
 import com.gaia3d.converter.kml.AttributeReader;
@@ -37,6 +38,7 @@ import java.util.function.Consumer;
 public class GeoPackageInstanceConverter implements AttributeReader {
 
     private final Parametric3DOptions parametricOptions;
+    private FileCrs fileCrs;
 
     @Override
     public TileTransformInfo read(File file) {
@@ -54,7 +56,6 @@ public class GeoPackageInstanceConverter implements AttributeReader {
     @Override
     public void readEach(File file, Consumer<TileTransformInfo> consumer) {
         List<AttributeFilter> attributeFilters = parametricOptions.getAttributeFilters();
-        boolean isDefaultCrs = Objects.equals(parametricOptions.getSourceCrs(), new CRSFactory().createFromName("EPSG:3857"));
         String altitudeColumnName = parametricOptions.getAltitudeColumnName();
         String headingColumnName = parametricOptions.getHeadingColumnName();
         String heightColumnName = parametricOptions.getHeightColumnName();
@@ -67,11 +68,7 @@ public class GeoPackageInstanceConverter implements AttributeReader {
                 org.geotools.api.referencing.crs.CoordinateReferenceSystem coordinateReferenceSystem = featureEntry.getBounds() != null
                         ? featureEntry.getBounds().getCoordinateReferenceSystem()
                         : null;
-                if (isDefaultCrs && coordinateReferenceSystem != null) {
-                    CoordinateReferenceSystem crs = GlobeUtils.convertProj4jCrsFromGeotoolsCrs(coordinateReferenceSystem);
-                    log.info(" - Coordinate Reference System : {}", crs.getName());
-                    parametricOptions.setSourceCrs(crs);
-                }
+                fileCrs().apply(coordinateReferenceSystem);
 
                 Filter filter;
                 Transaction transaction = Transaction.AUTO_COMMIT;
@@ -132,28 +129,20 @@ public class GeoPackageInstanceConverter implements AttributeReader {
                             if (Double.isNaN(heading)) {
                                 heading = parametricOptions.getDefaultHeading();
                             }
-                            double altitude = getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
+                            double altitude = parametricOptions.isOverrideAltitude() ? parametricOptions.getAbsoluteAltitudeValue()
+                            : getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
                             double scale = getPositiveNumberAttribute(feature, scaleColumnName, parametricOptions.getDefaultScale());
                             double density = getNumberAttribute(feature, densityColumnName, parametricOptions.getDefaultDensity());
 
-                            if (!attributeFilters.isEmpty()) {
-                                boolean filterFlag = false;
-                                for (AttributeFilter attributeFilter : attributeFilters) {
-                                    String columnName = attributeFilter.getAttributeName();
-                                    String filterValue = attributeFilter.getAttributeValue();
-                                    String attributeValue = castStringFromObject(feature.getAttribute(columnName), "null");
-                                    if (filterValue.equals(attributeValue)) {
-                                        filterFlag = true;
-                                        break;
-                                    }
-                                }
-                                if (!filterFlag) {
-                                    continue;
-                                }
+                            if (!AttributeFilter.accepts(attributeFilters, feature)) {
+                                continue;
                             }
 
                             if (geom == null) {
                                 continue;
+                            }
+                            if (parametricOptions.isFlipCoordinate()) {
+                                geom = flipCoordinates(geom);
                             }
 
                             Map<String, String> attributes = extractAttributes(feature);
@@ -173,14 +162,17 @@ public class GeoPackageInstanceConverter implements AttributeReader {
     }
 
     private double getNumberAttribute(SimpleFeature feature, String column, double defaultValue) {
-        Object attributeLower = feature.getAttribute(column);
-        Object attributeUpper = feature.getAttribute(column.toUpperCase());
-        Object attributeObject = attributeLower != null ? attributeLower : attributeUpper;
-        return AttributeReader.parseNumber(attributeObject, defaultValue);
+        return AttributeReader.parseNumber(AttributeFilter.attributeOf(feature, column), defaultValue);
     }
 
     private double getPositiveNumberAttribute(SimpleFeature feature, String column, double defaultValue) {
         return AttributeReader.positiveOrDefault(getNumberAttribute(feature, column, defaultValue), defaultValue);
     }
 
+    private synchronized FileCrs fileCrs() {
+        if (fileCrs == null) {
+            fileCrs = new FileCrs(parametricOptions);
+        }
+        return fileCrs;
+    }
 }

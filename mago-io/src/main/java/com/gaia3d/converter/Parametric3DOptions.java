@@ -35,6 +35,8 @@ public class Parametric3DOptions {
     private CoordinateReferenceSystem targetCrs;
 
     private boolean flipCoordinate;
+    private boolean forceCrs; // --crs or --proj given: the CRS of the files is not used
+    private boolean overrideAltitude; // --absoluteAltitude given: it overrides the altitude column
 
     @Builder.Default
     private int threadCount = 1; // threads that fill polygons with instances

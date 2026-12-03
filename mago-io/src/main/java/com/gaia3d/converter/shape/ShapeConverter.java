@@ -1,5 +1,6 @@
 package com.gaia3d.converter.shape;
 
+import com.gaia3d.converter.FileCrs;
 import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.basic.geometry.modifier.DefaultSceneFactory;
 import com.gaia3d.basic.geometry.parametric.GaiaExtrusionModel;
@@ -20,14 +21,13 @@ import org.geotools.api.feature.type.FeatureType;
 import org.geotools.api.feature.type.PropertyDescriptor;
 import org.geotools.api.filter.Filter;
 import org.geotools.data.shapefile.ShapefileDataStore;
-import org.geotools.data.shapefile.files.ShpFiles;
-import org.geotools.data.shapefile.shp.ShapefileReader;
 import org.geotools.data.simple.SimpleFeatureCollection;
 import org.geotools.data.store.ContentFeatureSource;
 import org.geotools.feature.FeatureIterator;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.locationtech.jts.geom.*;
+import org.locationtech.proj4j.BasicCoordinateTransform;
 import org.locationtech.proj4j.CRSFactory;
 import org.locationtech.proj4j.CoordinateReferenceSystem;
 import org.locationtech.proj4j.ProjCoordinate;
@@ -43,6 +43,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class ShapeConverter extends AbstractGeometryConverter implements Converter {
 
     private final Parametric3DOptions parametricOptions;
+    private FileCrs fileCrs;
 
     @Override
     public List<GaiaScene> load(String path) {
@@ -65,7 +66,6 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
         InnerRingRemover innerRingRemover = new InnerRingRemover();
 
         List<AttributeFilter> attributeFilters = parametricOptions.getAttributeFilters();
-        boolean isDefaultCrs = Objects.equals(parametricOptions.getSourceCrs(), new CRSFactory().createFromName("EPSG:3857"));
         boolean flipCoordinate = parametricOptions.isFlipCoordinate();
         String heightColumnName = parametricOptions.getHeightColumnName();
         String altitudeColumnName = parametricOptions.getAltitudeColumnName();
@@ -75,12 +75,10 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
         double minimumHeightValue = parametricOptions.getMinimumHeightValue();
         double skirtHeight = parametricOptions.getSkirtHeight();
 
-        ShpFiles shpFiles = null;
-        ShapefileReader reader = null;
+        ShapefileDataStore dataStore = null;
+        FeatureIterator<SimpleFeature> iterator = null;
         try {
-            shpFiles = new ShpFiles(input);
-            reader = new ShapefileReader(shpFiles, true, true, new GeometryFactory());
-            ShapefileDataStore dataStore = new ShapefileDataStore(input.toURI().toURL());
+            dataStore = new ShapefileDataStore(input.toURI().toURL());
             ShapeEncodingFix shapeEncodingFix = new ShapeEncodingFix();
             dataStore.setCharset(shapeEncodingFix.detectCharset(input));
 
@@ -92,21 +90,16 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
             log.info(" - Total Shape Feature Count : {}", totalCount);
 
             SimpleFeatureCollection features = source.getFeatures(query);
-            FeatureIterator<SimpleFeature> iterator = features.features();
             List<GaiaExtrusionModel> buildings = new ArrayList<>();
             List<GaiaPipeLineString> pipeLineStrings = new ArrayList<>();
 
             var coordinateReferenceSystem = features.getSchema().getCoordinateReferenceSystem();
-            if (isDefaultCrs && coordinateReferenceSystem != null) {
-                CoordinateReferenceSystem crs = GlobeUtils.convertProj4jCrsFromGeotoolsCrs(coordinateReferenceSystem);
-                if (crs == null) {
-                    log.warn(" - Unable to convert Coordinate Reference System from Geotools to Proj4j.");
-                } else {
-                    log.info(" - Coordinate Reference System : {}", crs.getName());
-                    parametricOptions.setSourceCrs(crs);
-                }
-            }
+            fileCrs().apply(coordinateReferenceSystem);
 
+            CoordinateReferenceSystem sourceCrs = parametricOptions.getSourceCrs();
+            BasicCoordinateTransform toWgs84 = sourceCrs != null && !sourceCrs.getName().equals("EPSG:4326")
+                    ? new BasicCoordinateTransform(sourceCrs, new CRSFactory().createFromName("EPSG:4326")) : null;
+            iterator = features.features();
             while (iterator.hasNext()) {
                 SimpleFeature feature = iterator.next();
                 Geometry geom = (Geometry) feature.getDefaultGeometry();
@@ -115,20 +108,8 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
                     continue;
                 }
 
-                if (!attributeFilters.isEmpty()) {
-                    boolean filterFlag = false;
-                    for (AttributeFilter attributeFilter : attributeFilters) {
-                        String columnName = attributeFilter.getAttributeName();
-                        String filterValue = attributeFilter.getAttributeValue();
-                        String attributeValue = castStringFromObject(feature.getAttribute(columnName), "null");
-                        if (filterValue.equals(attributeValue)) {
-                            filterFlag = true;
-                            break;
-                        }
-                    }
-                    if (!filterFlag) {
-                        continue;
-                    }
+                if (!AttributeFilter.accepts(attributeFilters, feature)) {
+                    continue;
                 }
 
                 List<Polygon> polygons = new ArrayList<>();
@@ -206,8 +187,11 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
 
                 for (Polygon polygon : polygons) {
                     if (!polygon.isValid()) {
-                        log.warn("[WARN] {} Is Invalid Polygon.", feature.getID());
-                        continue;
+                        polygon = repairPolygon(polygon);
+                        if (polygon == null) {
+                            log.warn("[WARN] {} Is Invalid Polygon.", feature.getID());
+                            continue;
+                        }
                     }
                     LineString lineString = polygon.getExteriorRing();
                     Coordinate[] outerCoordinates = lineString.getCoordinates();
@@ -238,10 +222,9 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
                         z = coordinate.getZ();
 
                         Vector3d position;
-                        CoordinateReferenceSystem crs = parametricOptions.getSourceCrs();
-                        if (crs != null && !crs.getName().equals("EPSG:4326")) {
-                            ProjCoordinate projCoordinate = new ProjCoordinate(x, y, boundingBox.getMinZ());
-                            ProjCoordinate centerWgs84 = GlobeUtils.transform(crs, projCoordinate);
+                        if (toWgs84 != null) {
+                            ProjCoordinate projCoordinate = new ProjCoordinate(x, y, 0.0d);
+                            ProjCoordinate centerWgs84 = toWgs84.transform(projCoordinate, new ProjCoordinate());
                             position = new Vector3d(centerWgs84.x, centerWgs84.y, 0.0d);
                         } else {
                             position = new Vector3d(x, y, 0.0d);
@@ -253,10 +236,7 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
 
                     if (positions.size() >= 3) {
                         double height = getHeight(feature, heightColumnName, minimumHeightValue);
-                        double altitude = absoluteAltitudeValue;
-                        if (altitudeColumnName != null) {
-                            altitude = getAltitude(feature, altitudeColumnName);
-                        }
+                        double altitude = getAltitude(feature, altitudeColumnName, absoluteAltitudeValue, parametricOptions.isOverrideAltitude());
 
                         /* If the height is less than the altitude, swap the values. */
                         if (height < altitude) {
@@ -273,16 +253,22 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
                 }
             }
             iterator.close();
-            reader.close();
-            shpFiles.dispose();
+            iterator = null;
             dataStore.dispose();
+            dataStore = null;
 
             convertPipeLineStrings(pipeLineStrings, sceneTemps, input, output);
             convertExtrusionBuildings(buildings, sceneTemps, input, output);
         } catch (IOException e) {
-            if (shpFiles != null) {shpFiles.dispose();}
             log.error("[ERROR] while reading shapefile", e);
             throw new RuntimeException(e);
+        } finally {
+            if (iterator != null) {
+                iterator.close();
+            }
+            if (dataStore != null) {
+                dataStore.dispose();
+            }
         }
         return sceneTemps;
     }
@@ -393,24 +379,25 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
             bbox.setInit(false);
             for (int j = 0; j < pointsCount; j++) {
                 Vector3d point = pipeLineString.getPositions().get(j);
-                //Vector3d position = new Vector3d(x, y, z);
                 CoordinateReferenceSystem crs = parametricOptions.getSourceCrs();
+                double longitude = point.x;
+                double latitude = point.y;
                 if (crs != null && !crs.getName().equals("EPSG:4326")) {
                     ProjCoordinate projCoordinate = new ProjCoordinate(point.x, point.y, point.z);
                     ProjCoordinate centerWgs84 = GlobeUtils.transform(crs, projCoordinate);
-
-                    double defaultHeight = 2.0;
-                    double heightOffset = 0.0;
-
-                    if (pipeLineString.getProfileType() == PipeType.CIRCULAR) {
-                        heightOffset = pipeLineString.getDiameter() / 1000 / 2;
-                    } else if (pipeLineString.getProfileType() == PipeType.RECTANGULAR) {
-                        heightOffset = pipeLineString.getRectangularSize()[1] / 1000 / 2;
-                    }
-
-                    point.set(centerWgs84.x, centerWgs84.y, point.z - heightOffset - defaultHeight);
-                    bbox.addPoint(point);
+                    longitude = centerWgs84.x;
+                    latitude = centerWgs84.y;
                 }
+
+                double defaultHeight = 2.0;
+                double heightOffset = 0.0;
+                if (pipeLineString.getProfileType() == PipeType.CIRCULAR) {
+                    heightOffset = pipeLineString.getDiameter() / 1000 / 2;
+                } else if (pipeLineString.getProfileType() == PipeType.RECTANGULAR) {
+                    heightOffset = pipeLineString.getRectangularSize()[1] / 1000 / 2;
+                }
+                point.set(longitude, latitude, point.z - heightOffset - defaultHeight);
+                bbox.addPoint(point);
             }
         }
 
@@ -433,7 +420,9 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
             gaiaAttribute.setAttributes(pipeLineString.getProperties());
             Map<String, String> attributes = gaiaAttribute.getAttributes();
             gaiaAttribute.setNodeName(rootNode.getName());
-            attributes.put("name", pipeLineString.getName());
+            if (pipeLineString.getName() != null) {
+                attributes.putIfAbsent("name", pipeLineString.getName());
+            }
 
             GaiaBoundingBox boundingBox = pipeLineString.getBoundingBox();
             Vector3d bboxCenter = boundingBox.getCenter();
@@ -507,5 +496,12 @@ public class ShapeConverter extends AbstractGeometryConverter implements Convert
             sceneTemp.minimize(tempFile);
             sceneTemps.add(sceneTemp);
         }
+    }
+
+    private synchronized FileCrs fileCrs() {
+        if (fileCrs == null) {
+            fileCrs = new FileCrs(parametricOptions);
+        }
+        return fileCrs;
     }
 }

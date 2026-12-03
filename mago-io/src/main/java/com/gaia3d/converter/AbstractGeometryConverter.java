@@ -264,7 +264,7 @@ public abstract class AbstractGeometryConverter {
         } else if (attributeObject instanceof Double) {
             result = result + (double) attributeObject;
         } else if (attributeObject instanceof String) {
-            result = Double.parseDouble((String) attributeObject);
+            result = com.gaia3d.converter.kml.AttributeReader.parseNumber(attributeObject, result);
         }
         return result;
     }
@@ -291,9 +291,39 @@ public abstract class AbstractGeometryConverter {
         } else if (heightObject instanceof Double) {
             result = result + (double) heightObject;
         } else if (heightObject instanceof String) {
-            result = Double.parseDouble((String) heightObject);
+            result = com.gaia3d.converter.kml.AttributeReader.parseNumber(heightObject, result);
         }
         return result;
+    }
+
+    /**
+     * The floor altitude of a feature: --absoluteAltitude when it is given, otherwise the altitude column (any case),
+     * otherwise the absolute altitude default.
+     */
+    protected double getAltitude(SimpleFeature feature, String column, double absoluteAltitude, boolean overrideColumn) {
+        if (overrideColumn) {
+            return absoluteAltitude;
+        }
+        return com.gaia3d.converter.kml.AttributeReader.parseNumber(AttributeFilter.attributeOf(feature, column), absoluteAltitude);
+    }
+
+    /**
+     * A valid polygon for an invalid one (self-touching rings, spikes): the largest part of the repaired geometry, or
+     * null when nothing with an area is left.
+     */
+    protected org.locationtech.jts.geom.Polygon repairPolygon(org.locationtech.jts.geom.Polygon polygon) {
+        org.locationtech.jts.geom.Geometry fixed = org.locationtech.jts.geom.util.GeometryFixer.fix(polygon);
+        org.locationtech.jts.geom.Polygon largest = null;
+        for (int i = 0; i < fixed.getNumGeometries(); i++) {
+            if (fixed.getGeometryN(i) instanceof org.locationtech.jts.geom.Polygon part && !part.isEmpty()
+                    && (largest == null || part.getArea() > largest.getArea())) {
+                largest = part;
+            }
+        }
+        if (largest != null && fixed.getNumGeometries() > 1) {
+            log.debug("An invalid polygon was repaired into {} parts, the largest is kept.", fixed.getNumGeometries());
+        }
+        return largest;
     }
 
     protected double getDiameter(SimpleFeature feature, String column) {

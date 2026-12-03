@@ -234,6 +234,20 @@ public interface AttributeReader {
         consumer.accept(tileTransformInfo);
     }
 
+    /**
+     * A copy of a geometry with x and y swapped (--flipCoordinate).
+     */
+    default Geometry flipCoordinates(Geometry geometry) {
+        Geometry flipped = geometry.copy();
+        flipped.apply((CoordinateFilter) coordinate -> {
+            double x = coordinate.x;
+            coordinate.x = coordinate.y;
+            coordinate.y = x;
+        });
+        flipped.geometryChanged();
+        return flipped;
+    }
+
     default String castStringFromObject(Object object, String defaultValue) {
         String result;
         if (object == null) {
