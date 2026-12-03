@@ -41,6 +41,7 @@ public interface AttributeReader {
         return JTS.transform(polygon, transform);
     }
 
+    @Deprecated
     default int calculatePointCount(Geometry polygon, CoordinateReferenceSystem sourceCRS, double proportion, double diameter) throws FactoryException, TransformException {
         Geometry transformedPolygon = transformGeometry(polygon, sourceCRS);
         double area = transformedPolygon.getArea();
@@ -52,10 +53,12 @@ public interface AttributeReader {
         return (int) count;
     }
 
+    @Deprecated
     default List<Point> getRandomPointsWithDensity(Geometry polygon, int count) {
         return getRandomContainsPoints(polygon, polygon.getFactory(), count);
     }
 
+    @Deprecated
     default List<Point> getRandomPointsWithDensity(Geometry polygon, double proportion, double diameter) {
         if (proportion <= 0) {
             return new ArrayList<>();
@@ -72,6 +75,7 @@ public interface AttributeReader {
         return getRandomContainsPoints(polygon, polygon.getFactory(), castCount);
     }
 
+    @Deprecated
     default List<Point> getRandomContainsPoints(Geometry polygon, GeometryFactory geometryFactory, int count) {
         PreparedGeometry preparedGeometry = PreparedGeometryFactory.prepare(polygon);
         Envelope envelope = polygon.getEnvelopeInternal();
@@ -100,6 +104,7 @@ public interface AttributeReader {
         return randomPoints;
     }
 
+    @Deprecated
     default List<Point> getRandomContainsPoints2(Geometry polygon, GeometryFactory geometryFactory, int count) {
         // contains more fast
         PreparedGeometry preparedGeometry = PreparedGeometryFactory.prepare(polygon);
@@ -151,6 +156,9 @@ public interface AttributeReader {
         return attributes;
     }
 
+    /**
+     * Places the instances of one feature on its points, or fills its polygons (see {@link InstanceFill}).
+     */
     default void emitTileTransformInfos(String name,
                                         Geometry geometry,
                                         CoordinateReferenceSystem sourceCrs,
@@ -161,25 +169,15 @@ public interface AttributeReader {
                                         Map<String, String> attributes,
                                         org.locationtech.proj4j.CoordinateReferenceSystem targetCrs,
                                         Consumer<TileTransformInfo> consumer) {
-        if (geometry instanceof MultiPolygon multiPolygon) {
-            for (int i = 0; i < multiPolygon.getNumGeometries(); i++) {
-                Polygon polygon = (Polygon) multiPolygon.getGeometryN(i);
-                emitPolygonPoints(name, polygon, sourceCrs, density, scale, altitude, heading, attributes, targetCrs, consumer);
-            }
-        } else if (geometry instanceof Polygon polygon) {
-            emitPolygonPoints(name, polygon, sourceCrs, density, scale, altitude, heading, attributes, targetCrs, consumer);
-        } else if (geometry instanceof MultiPoint multiPoint) {
-            GeometryFactory factory = multiPoint.getFactory();
-            for (Coordinate coordinate : multiPoint.getCoordinates()) {
-                emitPoint(name, factory.createPoint(coordinate), altitude, heading, scale, attributes, targetCrs, consumer);
-            }
-        } else if (geometry instanceof Point point) {
-            emitPoint(name, point, altitude, heading, scale, attributes, targetCrs, consumer);
-        } else {
-            throw new IllegalArgumentException("Geometry type is not supported.");
+        try (InstanceFill fill = new InstanceFill(targetCrs, 1, consumer)) {
+            fill.add(name, geometry, density, scale, altitude, heading, false, attributes);
         }
     }
 
+    /**
+     * @deprecated counts on the Web Mercator area, see {@link InstanceFill}
+     */
+    @Deprecated
     default void emitPolygonPoints(String name,
                                    Polygon polygon,
                                    CoordinateReferenceSystem sourceCrs,
@@ -201,6 +199,7 @@ public interface AttributeReader {
         }
     }
 
+    @Deprecated
     default void emitPoint(String name,
                            Point point,
                            double altitude,
