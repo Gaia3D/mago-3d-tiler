@@ -1,5 +1,6 @@
 package com.gaia3d.converter.shape;
 
+import com.gaia3d.converter.FileCrs;
 import com.gaia3d.converter.AttributeFilter;
 import com.gaia3d.converter.Parametric3DOptions;
 import com.gaia3d.converter.kml.AttributeReader;
@@ -13,13 +14,10 @@ import org.geotools.api.data.SimpleFeatureSource;
 import org.geotools.api.feature.simple.SimpleFeature;
 import org.geotools.api.filter.Filter;
 import org.geotools.data.shapefile.ShapefileDataStore;
-import org.geotools.data.shapefile.files.ShpFiles;
-import org.geotools.data.shapefile.shp.ShapefileReader;
 import org.geotools.data.simple.SimpleFeatureCollection;
 import org.geotools.feature.FeatureIterator;
 import org.geotools.util.factory.Hints;
 import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.proj4j.CRSFactory;
 import org.locationtech.proj4j.CoordinateReferenceSystem;
 
@@ -40,6 +38,7 @@ import java.util.function.Consumer;
 public class ShapeInstanceConverter implements AttributeReader {
 
     private final Parametric3DOptions parametricOptions;
+    private FileCrs fileCrs;
 
     //read kml file
     @Override
@@ -58,18 +57,13 @@ public class ShapeInstanceConverter implements AttributeReader {
     @Override
     public void readEach(File file, Consumer<TileTransformInfo> consumer) {
         List<AttributeFilter> attributeFilters = parametricOptions.getAttributeFilters();
-        boolean isDefaultCrs = Objects.equals(parametricOptions.getSourceCrs(), new CRSFactory().createFromName("EPSG:3857"));
         String altitudeColumnName = parametricOptions.getAltitudeColumnName();
         String headingColumnName = parametricOptions.getHeadingColumnName();
         String scaleColumnName = parametricOptions.getScaleColumnName();
         String densityColumnName = parametricOptions.getDensityColumnName();
 
-        ShpFiles shpFiles = null;
-        ShapefileReader reader = null;
         ShapefileDataStore dataStore = null;
         try {
-            shpFiles = new ShpFiles(file);
-            reader = new ShapefileReader(shpFiles, true, true, new GeometryFactory());
             dataStore = new ShapefileDataStore(file.toURI().toURL());
 
             ShapeEncodingFix shapeEncodingFix = new ShapeEncodingFix();
@@ -82,11 +76,7 @@ public class ShapeInstanceConverter implements AttributeReader {
 
             SimpleFeatureCollection features = source.getFeatures(query);
             var coordinateReferenceSystem = features.getSchema().getCoordinateReferenceSystem();
-            if (isDefaultCrs && coordinateReferenceSystem != null) {
-                CoordinateReferenceSystem crs = GlobeUtils.convertProj4jCrsFromGeotoolsCrs(coordinateReferenceSystem);
-                log.info(" - Coordinate Reference System : {}", crs.getName());
-                parametricOptions.setSourceCrs(crs);
-            }
+            fileCrs().apply(coordinateReferenceSystem);
 
             int featureIndex = 0;
             int featuresCount = source.getCount(query);
@@ -106,28 +96,20 @@ public class ShapeInstanceConverter implements AttributeReader {
                     if (Double.isNaN(heading)) {
                         heading = parametricOptions.getDefaultHeading();
                     }
-                    double altitude = getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
+                    double altitude = parametricOptions.isOverrideAltitude() ? parametricOptions.getAbsoluteAltitudeValue()
+                            : getNumberAttribute(feature, altitudeColumnName, parametricOptions.getAbsoluteAltitudeValue());
                     double scale = getPositiveNumberAttribute(feature, scaleColumnName, parametricOptions.getDefaultScale());
                     double density = getNumberAttribute(feature, densityColumnName, parametricOptions.getDefaultDensity());
 
-                    if (!attributeFilters.isEmpty()) {
-                        boolean filterFlag = false;
-                        for (AttributeFilter attributeFilter : attributeFilters) {
-                            String columnName = attributeFilter.getAttributeName();
-                            String filterValue = attributeFilter.getAttributeValue();
-                            String attributeValue = castStringFromObject(feature.getAttribute(columnName), "null");
-                            if (filterValue.equals(attributeValue)) {
-                                filterFlag = true;
-                                break;
-                            }
-                        }
-                        if (!filterFlag) {
-                            continue;
-                        }
+                    if (!AttributeFilter.accepts(attributeFilters, feature)) {
+                        continue;
                     }
 
                     if (geom == null) {
                         continue;
+                    }
+                    if (parametricOptions.isFlipCoordinate()) {
+                        geom = flipCoordinates(geom);
                     }
 
                     Map<String, String> attributes = extractAttributes(feature);
@@ -138,16 +120,6 @@ public class ShapeInstanceConverter implements AttributeReader {
             log.error("[ERROR] :", e);
             throw new RuntimeException(e);
         } finally {
-            if (reader != null) {
-                try {
-                    reader.close();
-                } catch (IOException e) {
-                    log.debug("Failed to close shapefile reader.", e);
-                }
-            }
-            if (shpFiles != null) {
-                shpFiles.dispose();
-            }
             if (dataStore != null) {
                 dataStore.dispose();
             }
@@ -155,14 +127,17 @@ public class ShapeInstanceConverter implements AttributeReader {
     }
 
     private double getNumberAttribute(SimpleFeature feature, String column, double defaultValue) {
-        Object attributeLower = feature.getAttribute(column);
-        Object attributeUpper = feature.getAttribute(column.toUpperCase());
-        Object attributeObject = attributeLower != null ? attributeLower : attributeUpper;
-        return AttributeReader.parseNumber(attributeObject, defaultValue);
+        return AttributeReader.parseNumber(AttributeFilter.attributeOf(feature, column), defaultValue);
     }
 
     private double getPositiveNumberAttribute(SimpleFeature feature, String column, double defaultValue) {
         return AttributeReader.positiveOrDefault(getNumberAttribute(feature, column, defaultValue), defaultValue);
     }
 
+    private synchronized FileCrs fileCrs() {
+        if (fileCrs == null) {
+            fileCrs = new FileCrs(parametricOptions);
+        }
+        return fileCrs;
+    }
 }
