@@ -17,6 +17,7 @@ import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.postprocess.ContentModel;
 import com.gaia3d.process.postprocess.batch.GaiaBatchTableMap;
 import com.gaia3d.process.postprocess.batch.GaiaBatcher;
+import com.gaia3d.process.preprocess.GaiaZUpTransformer;
 import com.gaia3d.process.tileprocess.tile.ContentInfo;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
 import com.gaia3d.util.GlobeUtils;
@@ -252,9 +253,12 @@ public class Instanced3DModelV2 implements ContentModel {
     }
 
     private GaiaSet batchModel(GaiaScene instanceScene, LevelOfDetail lod) {
+        // the model is Z-up in the tiler, the glTF of an instance is Y-up
+        GaiaScene model = instanceScene.clone();
+        GaiaZUpTransformer.toGltfYUp(model);
         TileInfo modelTileInfo = TileInfo.builder()
-                .scene(instanceScene)
-                .set(GaiaSet.fromGaiaScene(instanceScene.clone()))
+                .scene(model)
+                .set(GaiaSet.fromGaiaScene(model))
                 .isI3dm(true)
                 .build();
         return new GaiaBatcher().runBatching(List.of(modelTileInfo), "instance_lod" + lod.getLevel(), lod);

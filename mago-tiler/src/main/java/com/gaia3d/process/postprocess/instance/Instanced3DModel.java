@@ -21,6 +21,7 @@ import com.gaia3d.process.postprocess.ContentModel;
 import com.gaia3d.process.postprocess.batch.GaiaBatchTableMap;
 import com.gaia3d.process.postprocess.batch.GaiaBatcher;
 import com.gaia3d.process.postprocess.pointcloud.ByteAddress;
+import com.gaia3d.process.preprocess.GaiaZUpTransformer;
 import com.gaia3d.process.tileprocess.tile.ContentInfo;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
 import com.gaia3d.util.GlobeUtils;
@@ -356,6 +357,8 @@ public class Instanced3DModel implements ContentModel {
                 log.info("[Create][Instance] Create instance file : {}", file.getName());
                 GaiaScene firstGaiaScene = tileInfo.getScene();
                 firstGaiaScene = firstGaiaScene.clone();
+                // the model is Z-up in the tiler, the glTF of an instance is Y-up
+                GaiaZUpTransformer.toGltfYUp(firstGaiaScene);
 
                 GaiaSet set = GaiaSet.fromGaiaScene(firstGaiaScene);
                 tileInfo.setSet(set);

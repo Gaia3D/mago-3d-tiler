@@ -54,10 +54,11 @@ public class InstancedProcessFlow implements ProcessFlow {
 
         /* Pre-process */
         List<PreProcess> preProcessors = new ArrayList<>();
-        // every instance shares one model, so the model is prepared once and only the placement runs per instance
+        // every instance shares one model, so the model is prepared once and only the placement runs per instance;
+        // the model is made Z-up whatever its format (glTF included) and turned back to glTF Y-up when it is written
         preProcessors.add(new SharedScenePreProcess(List.of(
                 new TileInfoGenerator(),
-                new GaiaZUpTransformer(),
+                new GaiaZUpTransformer(true),
                 new GaiaRotator(),
                 new GaiaTransformBaker(),
                 new GaiaTexCoordCorrection())));

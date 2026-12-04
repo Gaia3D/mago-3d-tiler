@@ -84,6 +84,7 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed 3MF embedded textures referenced by name.
 - Fixed a singular quantization matrix for a single position.
 - Fixed 3D Tiles 1.1 instances ignoring their heading (KML orientation and `--headingColumn`), and 1.0 instances keeping only the Z scale (`SCALE_NON_UNIFORM` is written when the scales differ).
+- Fixed instance models other than glTF (DAE, OBJ, FBX and the other formats) lying on their side in i3dm: the model is written to the instance glTF in Y-up, and the tile regions use the model height instead of its depth.
 - Fixed 3D Tiles 1.1 metadata property ids with other characters than `[a-zA-Z0-9_]` (Korean column names, `-`); the column name is kept as the property name.
 - Fixed polygon instances failing for a GeoJSON without `crs` or a SHP without `.prj`, and a line feature failing the whole instance run (#133).
 - Fixed GIS vector input:
