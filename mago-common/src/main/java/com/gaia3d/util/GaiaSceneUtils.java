@@ -8,6 +8,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,7 +68,7 @@ public class GaiaSceneUtils {
     }
 
     public static Map<GaiaVertex, List<GaiaFaceExplicit>> getMapVertexToFaceExplicits(List<GaiaFaceExplicit> faces, Map<GaiaVertex, List<GaiaFaceExplicit>> resultMapVertexToFace) {
-        if (resultMapVertexToFace == null) {resultMapVertexToFace = new HashMap<>();}
+        if (resultMapVertexToFace == null) {resultMapVertexToFace = new LinkedHashMap<>();}
 
         for (GaiaFaceExplicit face : faces) {
             GaiaVertex vertex1 = face.getVertex1();

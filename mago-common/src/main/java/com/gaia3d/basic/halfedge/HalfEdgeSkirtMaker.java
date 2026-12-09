@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -128,7 +129,7 @@ public class HalfEdgeSkirtMaker {
 
     private static List<List<HalfEdge>> getHalfEdgeStringsForMeshSkirt(List<HalfEdge> halfEdges) {
         List<List<HalfEdge>> resultHalfEdgeStrings = new ArrayList<>();
-        Set<HalfEdge> visitedHalfEdges = new HashSet<>();
+        Set<HalfEdge> visitedHalfEdges = new LinkedHashSet<>();
 
         for (HalfEdge halfEdge : halfEdges) {
             if (visitedHalfEdges.contains(halfEdge)) {

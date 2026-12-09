@@ -7,6 +7,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3i;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Getter
@@ -21,11 +22,11 @@ public class ReMeshParameters {
     private double texturePixelsForMeter = 20.0; // 20 pixels per meter as default
 
     public ReMeshParameters() {
-        this.cellAveragePositions = new HashMap<>();
+        this.cellAveragePositions = new LinkedHashMap<>();
     }
 
     private static Map<Vector3i, Vector3d> copyCellAveragePositions(Map<Vector3i, Vector3d> source) {
-        Map<Vector3i, Vector3d> result = new HashMap<>();
+        Map<Vector3i, Vector3d> result = new LinkedHashMap<>();
 
         if (source == null || source.isEmpty()) {
             return result;

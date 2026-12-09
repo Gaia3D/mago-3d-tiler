@@ -64,15 +64,16 @@ public class HalfEdgeDecimatorSmallTriangles extends HalfEdgeModifier {
 
         double hedgeMinLengthCurrent = hedgeMinLength;
 
-        Collections.shuffle(halfEdges);
+        // seeded, so the same input always decimates the same way
+        Collections.shuffle(halfEdges, new Random(42));
 
         boolean finished = false;
         int maxIterations = decimateParameters.getIterationsCount();
         int iteration = 0;
 
-        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new HashMap<>();
-        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new HashMap<>();
-        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new HashMap<>();
+        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new LinkedHashMap<>();
+        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new LinkedHashMap<>();
 
         List<List<HalfEdgeFace>> weldedFacesGroups = new ArrayList<>();
 
@@ -264,7 +265,7 @@ public class HalfEdgeDecimatorSmallTriangles extends HalfEdgeModifier {
         //HalfEdgeDecimaterUtils.calculateVerticesRoughness(surface);
         // end calculate roughness of vertices.---
 
-        Set<HalfEdge> leafOctreeHalfEdges = new HashSet<>();
+        Set<HalfEdge> leafOctreeHalfEdges = new LinkedHashSet<>();
         List<HalfEdge> faceHalfEdges = new ArrayList<>();
         boolean finished = false;
         int maxIterations = decimateParameters.getIterationsCount();
@@ -308,7 +309,7 @@ public class HalfEdgeDecimatorSmallTriangles extends HalfEdgeModifier {
                 }
 
                 List<HalfEdge> halfEdges = leafOctreeHalfEdges.stream().toList();
-                Set<HalfEdgeVertex> halfEdgeVertex = new HashSet<>();
+                Set<HalfEdgeVertex> halfEdgeVertex = new LinkedHashSet<>();
                 for (HalfEdge halfEdge : halfEdges) {
                     halfEdgeVertex.add(halfEdge.getStartVertex());
                 }
@@ -387,9 +388,9 @@ public class HalfEdgeDecimatorSmallTriangles extends HalfEdgeModifier {
         int maxIterations = decimateParameters.getIterationsCount();
         int iteration = 0;
 
-        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new HashMap<>();
-        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new HashMap<>();
-        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new HashMap<>();
+        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new LinkedHashMap<>();
+        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new LinkedHashMap<>();
 
         //List<List<HalfEdgeFace>> weldedFacesGroups = new ArrayList<>();
 

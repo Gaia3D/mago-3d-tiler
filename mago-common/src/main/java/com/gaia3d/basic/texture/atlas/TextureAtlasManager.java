@@ -647,7 +647,7 @@ public class TextureAtlasManager {
         int weldedFacesGroupsCount = mergedWeldedFacesGroups.size();
 
         List<HalfEdgeVertex> faceVertices = new ArrayList<>();
-        Set<HalfEdgeVertex> visitedVertexMap = new HashSet<>();
+        Set<HalfEdgeVertex> visitedVertexMap = new LinkedHashSet<>();
 
         log.debug("ScissorTextures : weldedFacesCount" + weldedFacesGroupsCount + " " + textureScissorDatasWidth.size());
         boolean invertTexCoordY = false;
@@ -800,7 +800,7 @@ public class TextureAtlasManager {
         visitedVertexMap.clear();
 
         Vector2d texCoordFinal = new Vector2d();
-        Set<HalfEdgeVertex> groupVertexMap = new HashSet<>();
+        Set<HalfEdgeVertex> groupVertexMap = new LinkedHashSet<>();
         int textureScissorDatasCount = textureScissorDatas.size();
         log.debug("TextureScissorDatasCount : " + textureScissorDatasCount);
         for (int i = 0; i < textureScissorDatasCount; i++) {
@@ -1068,8 +1068,8 @@ public class TextureAtlasManager {
         int weldedFacesGroupsCount = mergedWeldedFacesGroups.size();
 
         List<HalfEdgeVertex> faceVertices = new ArrayList<>();
-        Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMap = new HashMap<>();
-        Map<HalfEdgeVertex, HalfEdgeVertex> visitedVertexMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMap = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> visitedVertexMap = new LinkedHashMap<>();
 
         log.debug("ScissorTextures : weldedFacesCount" + weldedFacesGroupsCount + " " + textureScissorDatasWidth.size());
         boolean invertTexCoordY = false;
@@ -2070,7 +2070,7 @@ public class TextureAtlasManager {
     }
 
     private void getGaiaVerticesOfFaceGroup(List<GaiaFace> faceGroup, List<GaiaVertex> vertices, List<GaiaVertex> resultVertices) {
-        Map<GaiaVertex, GaiaVertex> groupVertexMap = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> groupVertexMap = new LinkedHashMap<>();
         int facesCount = faceGroup.size();
         for (int j = 0; j < facesCount; j++) {
             GaiaFace face = faceGroup.get(j);
@@ -2100,15 +2100,15 @@ public class TextureAtlasManager {
         GaiaMesh mesh = node.getMeshes().get(0); // there are only one mesh
         GaiaPrimitive primitive = mesh.getPrimitives().get(0); // there are only one primitive
 
-        Map<GaiaVertex, GaiaVertex> groupVertexMapMemSave = new HashMap<>();
-        //Map<GaiaVertex, GaiaVertex> visitedVertexMapMemSave = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> groupVertexMapMemSave = new LinkedHashMap<>();
+        //Map<GaiaVertex, GaiaVertex> visitedVertexMapMemSave = new LinkedHashMap<>();
         //visitedVertexMapMemSave.clear();
 
         List<GaiaVertex> faceVerticesMemSave = new ArrayList<>();
 
         GaiaExtractor extractor = new GaiaExtractor();
         List<GaiaFace> faces = extractor.extractAllFaces(gaiaScene);
-        Map<Integer, List<GaiaFace>> mapClassificationFacesList = new HashMap<>();
+        Map<Integer, List<GaiaFace>> mapClassificationFacesList = new LinkedHashMap<>();
         for (GaiaFace face : faces) {
             int classificationId = face.getClassifyId();
             List<GaiaFace> faceList = mapClassificationFacesList.computeIfAbsent(classificationId, k -> new ArrayList<>());
@@ -2183,7 +2183,7 @@ public class TextureAtlasManager {
             return;
         }
 
-        Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMapMemSave = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMapMemSave = new LinkedHashMap<>();
         List<HalfEdgeVertex> faceVerticesMemSave = new ArrayList<>();
         List<HalfEdge> memSaveEdges = new ArrayList<>();
 

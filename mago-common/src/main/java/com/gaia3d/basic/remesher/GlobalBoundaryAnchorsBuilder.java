@@ -137,7 +137,7 @@ public class GlobalBoundaryAnchorsBuilder {
 
         Map<Vector3i, PositionAccumulator>
                 accumulatorsByCell =
-                new HashMap<>();
+                new LinkedHashMap<>();
 
         /*
          * Reutilizamos un Vector3d para no generar uno por candidato.

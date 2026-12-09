@@ -17,7 +17,7 @@ public class GaiaTessellator {
         Vector3d normal = new Vector3d();
         calculateProjectionNormal3D(points3dArray, normal); // the normal can be reversed
 
-        Map<Vector3d, Integer> mapPoints3dIndices = new HashMap<>();
+        Map<Vector3d, Integer> mapPoints3dIndices = new LinkedHashMap<>();
         int pointsCount = points3dArray.size();
         for (int i = 0; i < pointsCount; i++) {
             mapPoints3dIndices.put(points3dArray.get(i), i);
@@ -443,7 +443,7 @@ public class GaiaTessellator {
             return;
         }
 
-        Map<Integer, Double> mapIdxDist = new HashMap<>();
+        Map<Integer, Double> mapIdxDist = new LinkedHashMap<>();
         for (int i = 0; i < pointsCount; i++) {
             Point2DTess point2D = points.get(i);
             if (point2D == point) {
@@ -530,7 +530,7 @@ public class GaiaTessellator {
         // Make maps & Arrays
         int extPointsCount = exteriorPolygon.getPoints().size();
         // make map <originalPoints3d, originalPoint3d>
-        Map<Vector3d, Vector3d> mapOriginalPoint2DOriginalPoint = new HashMap<>();
+        Map<Vector3d, Vector3d> mapOriginalPoint2DOriginalPoint = new LinkedHashMap<>();
         for (int i = 0; i < extPointsCount; i++) {
             Point2DTess point2D = exteriorPolygon.getPoint(i);
             Vector3d originalPoint = point2D.getParentPoint();
@@ -541,7 +541,7 @@ public class GaiaTessellator {
         List<Vector3d> originalPoints3d = new ArrayList<>(mapOriginalPoint2DOriginalPoint.keySet());
 
         // make map <originalPoint3d, idx>
-        Map<Vector3d, Integer> mapOriginalPoint2DIdx = new HashMap<>();
+        Map<Vector3d, Integer> mapOriginalPoint2DIdx = new LinkedHashMap<>();
         int originalPoints3dCount = originalPoints3d.size();
         for (int i = 0; i < originalPoints3dCount; i++) {
             Vector3d originalPoint = originalPoints3d.get(i);
@@ -579,7 +579,7 @@ public class GaiaTessellator {
             return;
         }
 
-        Map<Integer, Double> mapIdxDist = new HashMap<>();
+        Map<Integer, Double> mapIdxDist = new LinkedHashMap<>();
         for (int i = 0; i < pointsCount; i++) {
             Point2DTess point2D = points.get(i);
             if (point2D == point) {

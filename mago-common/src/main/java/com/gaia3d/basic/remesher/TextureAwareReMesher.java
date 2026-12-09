@@ -23,7 +23,7 @@ public class TextureAwareReMesher {
             return startIslandId;
         }
 
-        Map<EdgeKey, List<Integer>> edgeToFaces = new HashMap<>();
+        Map<EdgeKey, List<Integer>> edgeToFaces = new LinkedHashMap<>();
 
         for (int fIdx = 0; fIdx < faces.size(); fIdx++) {
             GaiaFace face = faces.get(fIdx);
@@ -103,7 +103,7 @@ public class TextureAwareReMesher {
                     if (vi < 0 || vi >= vertexCount) {continue;}
 
                     if (vertexIslands[vi] == null) {
-                        vertexIslands[vi] = new HashSet<>();
+                        vertexIslands[vi] = new LinkedHashSet<>();
                     }
 
                     vertexIslands[vi].add(islandId);
@@ -121,7 +121,7 @@ public class TextureAwareReMesher {
     }
 
     private static int[] buildVertexDominantIslandId(List<GaiaSurface> surfaces, int vertexCount) {
-        Map<Integer, Map<Integer, Integer>> vertexIslandCounts = new HashMap<>();
+        Map<Integer, Map<Integer, Integer>> vertexIslandCounts = new LinkedHashMap<>();
 
         for (GaiaSurface surface : surfaces) {
             for (GaiaFace face : surface.getFaces()) {
@@ -133,7 +133,7 @@ public class TextureAwareReMesher {
                 for (int vi : idx) {
                     if (vi < 0 || vi >= vertexCount) {continue;}
 
-                    Map<Integer, Integer> counts = vertexIslandCounts.computeIfAbsent(vi, k -> new HashMap<>());
+                    Map<Integer, Integer> counts = vertexIslandCounts.computeIfAbsent(vi, k -> new LinkedHashMap<>());
 
                     counts.put(islandId, counts.getOrDefault(islandId, 0) + 1);
                 }
@@ -235,7 +235,7 @@ public class TextureAwareReMesher {
 
     private static Map<Vector3i, CellStats> buildCellStats(GaiaPrimitive primitive, CellGrid3D cellGrid) {
         List<GaiaVertex> vertices = primitive.getVertices();
-        Map<Vector3i, CellStats> cellStatsMap = new HashMap<>();
+        Map<Vector3i, CellStats> cellStatsMap = new LinkedHashMap<>();
 
         for (GaiaSurface surface : primitive.getSurfaces()) {
             for (GaiaFace face : surface.getFaces()) {
@@ -265,7 +265,7 @@ public class TextureAwareReMesher {
     private static void dilateRemeshableCells(Map<Vector3i, CellStats> cellStatsMap, int iterations) {
         for (int it = 0; it < iterations; it++) {
 
-            Set<Vector3i> toEnable = new HashSet<>();
+            Set<Vector3i> toEnable = new LinkedHashSet<>();
 
             for (Map.Entry<Vector3i, CellStats> entry : cellStatsMap.entrySet()) {
                 Vector3i cell = entry.getKey();
@@ -383,8 +383,8 @@ public class TextureAwareReMesher {
     private static boolean[] buildBoundaryProtectedVertices(List<GaiaSurface> surfaces, boolean[][] remeshFaceFlags, int vertexCount) {
         boolean[] protectedVertex = new boolean[vertexCount];
 
-        Map<EdgeKey, Boolean> edgeTouchesRemesh = new HashMap<>();
-        Map<EdgeKey, Boolean> edgeTouchesKeep = new HashMap<>();
+        Map<EdgeKey, Boolean> edgeTouchesRemesh = new LinkedHashMap<>();
+        Map<EdgeKey, Boolean> edgeTouchesKeep = new LinkedHashMap<>();
 
         for (int sIdx = 0; sIdx < surfaces.size(); sIdx++) {
             GaiaSurface surface = surfaces.get(sIdx);
@@ -462,7 +462,7 @@ public class TextureAwareReMesher {
 
     private static void recalculateMovedVertexTexcoords(List<GaiaSurface> surfaces, List<GaiaVertex> vertices, List<Vector3d> originalPositions, List<Vector2d> originalTexcoords, boolean[] movedVertex) {
         // vertex -> incident faces
-        Map<Integer, List<GaiaFace>> vertexToFaces = new HashMap<>();
+        Map<Integer, List<GaiaFace>> vertexToFaces = new LinkedHashMap<>();
 
         for (GaiaSurface surface : surfaces) {
             for (GaiaFace face : surface.getFaces()) {
@@ -581,7 +581,7 @@ public class TextureAwareReMesher {
     }
 
     private static List<PositionGroup> buildPositionGroups(List<GaiaVertex> vertices, double epsilon, int[] vertexIslandId, int[] vertexToPositionGroup) {
-        Map<PositionKey, PositionGroup> map = new HashMap<>();
+        Map<PositionKey, PositionGroup> map = new LinkedHashMap<>();
 
         for (int i = 0; i < vertices.size(); i++) {
             GaiaVertex vertex = vertices.get(i);
@@ -598,7 +598,7 @@ public class TextureAwareReMesher {
         for (int groupId = 0; groupId < groups.size(); groupId++) {
             PositionGroup group = groups.get(groupId);
 
-            Map<Integer, Integer> islandCounts = new HashMap<>();
+            Map<Integer, Integer> islandCounts = new LinkedHashMap<>();
 
             for (int vi : group.vertexIndices) {
                 vertexToPositionGroup[vi] = groupId;
@@ -740,7 +740,7 @@ public class TextureAwareReMesher {
         // Si usas islandId, dos vértices en la misma posición pero con
         // texCoords/islas distintas podrían moverse diferente y crear grietas.
         // =========================================================
-        Map<CellClusterKey, MoveCluster> clusterMap = new HashMap<>();
+        Map<CellClusterKey, MoveCluster> clusterMap = new LinkedHashMap<>();
 
         for (int groupId = 0; groupId < positionGroups.size(); groupId++) {
             if (!movableGroup[groupId]) {continue;}

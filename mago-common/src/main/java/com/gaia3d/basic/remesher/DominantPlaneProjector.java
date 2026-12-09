@@ -95,7 +95,7 @@ public class DominantPlaneProjector {
     }
 
     private Map<EdgeKey, List<FaceRef>> buildEdgeMap(List<FaceRef> faceRefs, List<GaiaVertex> vertices, double eps) {
-        Map<EdgeKey, List<FaceRef>> edgeMap = new HashMap<>();
+        Map<EdgeKey, List<FaceRef>> edgeMap = new LinkedHashMap<>();
 
         for (FaceRef ref : faceRefs) {
             int[] indices = ref.face.getIndices();
@@ -316,7 +316,7 @@ public class DominantPlaneProjector {
     }
 
     private Map<PosKey, List<VertexRef>> buildCoincidentVertexMap(GaiaPrimitive primitive, Vector3d[] originalPositions, double positionEpsilon) {
-        Map<PosKey, List<VertexRef>> map = new HashMap<>();
+        Map<PosKey, List<VertexRef>> map = new LinkedHashMap<>();
 
         if (primitive == null || primitive.getVertices() == null) {
             return map;
@@ -482,7 +482,7 @@ public class DominantPlaneProjector {
                 continue;
             }
 
-            Set<PosKey> projectedInThisCluster = new HashSet<>();
+            Set<PosKey> projectedInThisCluster = new LinkedHashSet<>();
 
             Vector3d planeNormal = new Vector3d(cluster.normal);
             planeNormal.normalize();

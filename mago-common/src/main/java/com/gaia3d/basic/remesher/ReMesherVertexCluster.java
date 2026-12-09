@@ -193,10 +193,10 @@ public class ReMesherVertexCluster {
          * separate local clusters.
          */
         Map<Vector3i, CellAccumulator> interiorCellAccumulators =
-                new HashMap<>();
+                new LinkedHashMap<>();
 
         Map<Vector3i, CellAccumulator> frontierCellAccumulators =
-                new HashMap<>();
+                new LinkedHashMap<>();
 
         for (int oldIndex = 0; oldIndex < originalVertexCount; oldIndex++) {
             GaiaVertex vertex = vertices.get(oldIndex);
@@ -257,9 +257,9 @@ public class ReMesherVertexCluster {
          * - locally clustered frontiers;
          * - locally clustered interiors.
          */
-        Map<Vector3i, Integer> cellToNewAnchoredIndex = new HashMap<>();
-        Map<Vector3i, Integer> cellToNewFrontierIndex = new HashMap<>();
-        Map<Vector3i, Integer> cellToNewInteriorIndex = new HashMap<>();
+        Map<Vector3i, Integer> cellToNewAnchoredIndex = new LinkedHashMap<>();
+        Map<Vector3i, Integer> cellToNewFrontierIndex = new LinkedHashMap<>();
+        Map<Vector3i, Integer> cellToNewInteriorIndex = new LinkedHashMap<>();
 
         for (int oldIndex = 0; oldIndex < originalVertexCount; oldIndex++) {
 
