@@ -261,22 +261,12 @@ public final class IntegralReMeshMT {
                         new SoftwareRenderingBackend()
                 );
 
-//        processor.integralReMeshByObliqueCameraV2(
-//                job.sceneInfos(),
-//                localResultScenes,
-//                localReMeshParameters,
-//                job.nodeBBoxLC().clone(),
-//                new Matrix4d(
-//                        job.nodeTransformMatrix()
-//                ),
-//                job.maxScreenSize(),
-//                job.outputPath(),
-//                job.nodeName(),
-//                job.lod(),
-//                job.node()
-//        );
-
-        processor.integralReMeshByObliqueCamera2by2(
+        /*
+         * V2, as the single-threaded path of v1.17.0 used. The 2by2 variant pushes every piece's
+         * frontier out by half a cell before clustering, which folds and cracks flat ground and
+         * roofs at the coarse reMesh LODs.
+         */
+        processor.integralReMeshByObliqueCameraV2(
                 job.sceneInfos(),
                 localResultScenes,
                 localReMeshParameters,
