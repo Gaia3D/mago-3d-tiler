@@ -6,6 +6,7 @@ import com.gaia3d.basic.model.GaiaVertex;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -36,7 +37,7 @@ public class GaiaWeldedFacesFinder {
          * Si varias faces usan el mismo edge welded, entonces pertenecen
          * a la misma isla geométrica.
          */
-        Map<EdgeKey, List<Integer>> edgeToFaceIndices = new HashMap<>();
+        Map<EdgeKey, List<Integer>> edgeToFaceIndices = new LinkedHashMap<>();
 
         for (int faceIndex = 0; faceIndex < facesCount; faceIndex++) {
             GaiaFace face = faces.get(faceIndex);
@@ -79,7 +80,7 @@ public class GaiaWeldedFacesFinder {
             }
         }
 
-        Map<Integer, Island> rootToIsland = new HashMap<>();
+        Map<Integer, Island> rootToIsland = new LinkedHashMap<>();
 
         for (int faceIndex = 0; faceIndex < facesCount; faceIndex++) {
             GaiaFace face = faces.get(faceIndex);
@@ -106,7 +107,7 @@ public class GaiaWeldedFacesFinder {
 
         int[] weldedIndices = new int[vertexCount];
 
-        Map<PositionKey, Integer> positionToWeldedIndex = new HashMap<>();
+        Map<PositionKey, Integer> positionToWeldedIndex = new LinkedHashMap<>();
 
         int nextWeldedIndex = 0;
 

@@ -5,6 +5,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -14,7 +15,7 @@ import java.util.Set;
 public class PlaneCluster {
 
     private final List<GaiaFace> faces = new ArrayList<>();
-    private final Set<Integer> vertexIndices = new HashSet<>();
+    private final Set<Integer> vertexIndices = new LinkedHashSet<>();
 
     private final Vector3d normalSum = new Vector3d();
     private final Vector3d centroidSum = new Vector3d();

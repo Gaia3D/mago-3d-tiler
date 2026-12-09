@@ -78,16 +78,17 @@ public class HalfEdgeDecimatorPure extends HalfEdgeModifier {
 
         double hedgeMinLengthCurrent = hedgeMinLength;
 
-        Collections.shuffle(halfEdges);
+        // seeded, so the same input always decimates the same way
+        Collections.shuffle(halfEdges, new Random(42));
 
         boolean finished = false;
         int maxIterations = decimateParameters.getIterationsCount();
         int iteration = 0;
 
-        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new HashMap<>();
-        Map<HalfEdgeVertex, List<HalfEdge>> vertexAllOutingEdgesMap = new HashMap<>();
-        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new HashMap<>();
-        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new HashMap<>();
+        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, List<HalfEdge>> vertexAllOutingEdgesMap = new LinkedHashMap<>();
+        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new LinkedHashMap<>();
 
         List<List<HalfEdgeFace>> weldedFacesGroups = new ArrayList<>();
 
@@ -267,7 +268,7 @@ public class HalfEdgeDecimatorPure extends HalfEdgeModifier {
         }
         // end classify vertices.---------------------------------------------------
 
-        Set<HalfEdge> leafOctreeHalfEdges = new HashSet<>();
+        Set<HalfEdge> leafOctreeHalfEdges = new LinkedHashSet<>();
         List<HalfEdge> faceHalfEdges = new ArrayList<>();
         boolean finished = false;
         int maxIterations = decimateParameters.getIterationsCount();
@@ -309,7 +310,7 @@ public class HalfEdgeDecimatorPure extends HalfEdgeModifier {
                 }
 
                 List<HalfEdge> halfEdges = leafOctreeHalfEdges.stream().toList();
-                Set<HalfEdgeVertex> halfEdgeVertex = new HashSet<>();
+                Set<HalfEdgeVertex> halfEdgeVertex = new LinkedHashSet<>();
                 for (HalfEdge halfEdge : halfEdges) {
                     halfEdgeVertex.add(halfEdge.getStartVertex());
                 }
@@ -391,9 +392,9 @@ public class HalfEdgeDecimatorPure extends HalfEdgeModifier {
         double hedgeMinLengthCurrent = hedgeMinLength;
         int iteration = 0;
 
-        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new HashMap<>();
-        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new HashMap<>();
-        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new HashMap<>();
+        Map<HalfEdge, Vector3d> mapHalfEdgeToInitialDirection = new LinkedHashMap<>();
+        Map<HalfEdgeFace, List<HalfEdge>> mapFaceToHalfEdges = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, List<HalfEdgeVertex>> mapVertexToSamePosVertices = new LinkedHashMap<>();
 
         mapHalfEdgeToInitialDirection = HalfEdgeDecimaterUtils.getMapHalfEdgeToDirection(mapHalfEdgeToInitialDirection, halfEdges);
 
@@ -505,7 +506,7 @@ public class HalfEdgeDecimatorPure extends HalfEdgeModifier {
 
     public Map<HalfEdgeVertex, List<HalfEdgeVertex>> getMapVertexToSamePosVerticesPure(Map<HalfEdgeVertex, List<HalfEdgeVertex>> resultMapVertexToSamePosVertices, List<HalfEdgeVertex> vertices) {
         if (resultMapVertexToSamePosVertices == null) {
-            resultMapVertexToSamePosVertices = new HashMap<>();
+            resultMapVertexToSamePosVertices = new LinkedHashMap<>();
         }
 
 //        HalfEdgeOctreeFaces octree = new HalfEdgeOctreeFaces(null);

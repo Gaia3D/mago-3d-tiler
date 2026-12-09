@@ -59,7 +59,7 @@ public class HalfEdgeUtils {
         // make halfEdgeVertices
         List<HalfEdgeVertex> halfEdgeVertices = new ArrayList<>();
         List<HalfEdge> memSaveHalfEdges = new ArrayList<>();
-        Map<HalfEdgeVertex, HalfEdgeVertex> mapUniqueHalfEdgeVertex = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> mapUniqueHalfEdgeVertex = new LinkedHashMap<>();
         for (HalfEdgeFace halfEdgeFace : halfEdgeFaces) {
             halfEdgeVertices.clear();
             memSaveHalfEdges.clear();
@@ -73,7 +73,7 @@ public class HalfEdgeUtils {
         halfEdgeVertices.clear();
         halfEdgeVertices.addAll(mapUniqueHalfEdgeVertex.keySet());
 
-        Map<HalfEdgeVertex, Integer> mapHalfEdgeVertexToIndex = new HashMap<>();
+        Map<HalfEdgeVertex, Integer> mapHalfEdgeVertexToIndex = new LinkedHashMap<>();
         for (int i = 0; i < halfEdgeVertices.size(); i++) {
             HalfEdgeVertex halfEdgeVertex = halfEdgeVertices.get(i);
             mapHalfEdgeVertexToIndex.put(halfEdgeVertex, i);
@@ -156,8 +156,8 @@ public class HalfEdgeUtils {
         List<HalfEdgeSurface> halfEdgeSurfaces = halfEdgePrimitive.getSurfaces();
         List<HalfEdgeVertex> halfEdgeVertices = halfEdgePrimitive.getVertices();
 
-        Map<HalfEdgeVertex, GaiaVertex> mapHalfEdgeVertexToGaiaVertex = new HashMap<>();
-        Map<GaiaVertex, Integer> mapGaiaVertexToIndex = new HashMap<>();
+        Map<HalfEdgeVertex, GaiaVertex> mapHalfEdgeVertexToGaiaVertex = new LinkedHashMap<>();
+        Map<GaiaVertex, Integer> mapGaiaVertexToIndex = new LinkedHashMap<>();
 
         // copy vertices
         int verticesCount = halfEdgeVertices.size();
@@ -1142,7 +1142,7 @@ public class HalfEdgeUtils {
     }
 
     public static List<HalfEdgeVertex> getVerticesOfFaces(List<HalfEdgeFace> faces, List<HalfEdgeVertex> resultVertices) {
-        Map<HalfEdgeVertex, HalfEdgeVertex> MapVertices = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> MapVertices = new LinkedHashMap<>();
         if (resultVertices == null) {
             resultVertices = new ArrayList<>();
         }
@@ -1206,7 +1206,7 @@ public class HalfEdgeUtils {
             List<HalfEdge> resultHalfEdges
     ) {
         Set<HalfEdge> halfEdgesSet =
-                new HashSet<>();
+                new LinkedHashSet<>();
 
         if (resultHalfEdges == null) {
             resultHalfEdges =
@@ -1238,7 +1238,7 @@ public class HalfEdgeUtils {
     public static HalfEdgeSurface halfEdgeSurfaceFromGaiaSurface(GaiaSurface gaiaSurface,
                                                                  List<GaiaVertex> gaiaVertices) {
         HalfEdgeSurface halfEdgeSurface = new HalfEdgeSurface();
-        Map<GaiaVertex, HalfEdgeVertex> mapGaiaVertexToHalfEdgeVertex = new HashMap<>();
+        Map<GaiaVertex, HalfEdgeVertex> mapGaiaVertexToHalfEdgeVertex = new LinkedHashMap<>();
 
         // faces
         List<GaiaFace> memSaveGaiaFaces = new ArrayList<>();
@@ -1411,7 +1411,7 @@ public class HalfEdgeUtils {
     private static Map<Integer, HalfEdgeNode> getMapHalfEdgeNodeByFaceClassifyId(HalfEdgeNode halfEdgeNode,
                                                                                  Map<Integer, HalfEdgeNode> resultClassifyIdToNode) {
         if (resultClassifyIdToNode == null) {
-            resultClassifyIdToNode = new HashMap<>();
+            resultClassifyIdToNode = new LinkedHashMap<>();
         }
 
         List<HalfEdgeMesh> halfEdgeMeshes = halfEdgeNode.getMeshes();
@@ -1465,7 +1465,7 @@ public class HalfEdgeUtils {
     private static Map<Integer, HalfEdgeMesh> getMapHalfEdgeMeshByFaceClassifyId(HalfEdgeMesh halfEdgeMesh,
                                                                                  Map<Integer, HalfEdgeMesh> resultMap) {
         if (resultMap == null) {
-            resultMap = new HashMap<>();
+            resultMap = new LinkedHashMap<>();
         }
 
         List<HalfEdgePrimitive> halfEdgePrimitives = halfEdgeMesh.getPrimitives();
@@ -1490,7 +1490,7 @@ public class HalfEdgeUtils {
     private static Map<Integer, HalfEdgePrimitive> getMapHalfEdgePrimitiveByFaceClassifyId(HalfEdgePrimitive halfEdgePrimitive,
                                                                                            Map<Integer, HalfEdgePrimitive> resultMap) {
         if (resultMap == null) {
-            resultMap = new HashMap<>();
+            resultMap = new LinkedHashMap<>();
         }
 
         List<HalfEdgeSurface> halfEdgeSurfaces = halfEdgePrimitive.getSurfaces();
@@ -1520,10 +1520,10 @@ public class HalfEdgeUtils {
     private static Map<Integer, HalfEdgeSurface> getMapHalfEdgeSurfaceByFaceClassifyId(HalfEdgeSurface halfEdgeSurface,
                                                                                        Map<Integer, HalfEdgeSurface> resultHalfEdgeSurfaces) {
         if (resultHalfEdgeSurfaces == null) {
-            resultHalfEdgeSurfaces = new HashMap<>();
+            resultHalfEdgeSurfaces = new LinkedHashMap<>();
         }
 
-        Map<Integer, List<HalfEdge>> mapFaceClassifyIdToHalfEdges = new HashMap<>();
+        Map<Integer, List<HalfEdge>> mapFaceClassifyIdToHalfEdges = new LinkedHashMap<>();
 
         int halfEdgesCount = halfEdgeSurface.getHalfEdges().size();
         for (int i = 0; i < halfEdgesCount; i++) {
@@ -1548,8 +1548,8 @@ public class HalfEdgeUtils {
     private static HalfEdgeSurface createCopyHalfEdgeSurfaceFromHalfEdgesList(List<HalfEdge> halfEdges) {
         // create a temp surface
         HalfEdgeSurface halfEdgeSurfaceTemp = new HalfEdgeSurface();
-        Map<HalfEdgeVertex, HalfEdgeVertex> mapUniqueHalfEdgeVertex = new HashMap<>();
-        Map<HalfEdgeFace, HalfEdgeFace> mapUniqueHalfEdgeFace = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> mapUniqueHalfEdgeVertex = new LinkedHashMap<>();
+        Map<HalfEdgeFace, HalfEdgeFace> mapUniqueHalfEdgeFace = new LinkedHashMap<>();
         for (HalfEdge halfEdge : halfEdges) {
             halfEdgeSurfaceTemp.getHalfEdges().add(halfEdge);
 
@@ -1660,7 +1660,7 @@ public class HalfEdgeUtils {
                                              boolean checkNormal,
                                              boolean checkColor,
                                              boolean checkBatchId) {
-        Map<GaiaVertex, GaiaVertex> visitedMap = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> visitedMap = new LinkedHashMap<>();
         int verticesCount = vertices.size();
         for (int i = 0; i < verticesCount; i++) {
             GaiaVertex vertex = vertices.get(i);
@@ -1707,7 +1707,7 @@ public class HalfEdgeUtils {
         octreeVertices.makeTreeByMinVertexCount(50);
 
         List<GaiaOctree<GeometryContent>> octreesWithContents = octreeVertices.extractOctreesWithContents();
-        Map<GaiaVertex, GaiaVertex> mapVertexToVertexMaster = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> mapVertexToVertexMaster = new LinkedHashMap<>();
 
         for (GaiaOctree<GeometryContent> octree : octreesWithContents) {
             List<GaiaVertex> vertices = octree.getContents().stream()
@@ -1716,21 +1716,21 @@ public class HalfEdgeUtils {
             getWeldableVertexMap(mapVertexToVertexMaster, vertices, error, checkTexCoord, checkNormal, checkColor, checkBatchId);
         }
 
-        Map<GaiaVertex, GaiaVertex> mapVertexMasters = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> mapVertexMasters = new LinkedHashMap<>();
         for (GaiaVertex vertexMaster : mapVertexToVertexMaster.values()) {
             mapVertexMasters.put(vertexMaster, vertexMaster);
         }
 
         List<GaiaVertex> newVerticesArray = new ArrayList<>(mapVertexMasters.values());
 
-        Map<GaiaVertex, Integer> vertexIdxMap = new HashMap<>();
+        Map<GaiaVertex, Integer> vertexIdxMap = new LinkedHashMap<>();
         int verticesCount = newVerticesArray.size();
         for (int i = 0; i < verticesCount; i++) {
             vertexIdxMap.put(newVerticesArray.get(i), i);
         }
 
         // Now, update the indices of the faces
-        Map<GaiaFace, GaiaFace> mapDeleteFaces = new HashMap<>();
+        Map<GaiaFace, GaiaFace> mapDeleteFaces = new LinkedHashMap<>();
 
         int facesCount = gaiaSurface.getFaces().size();
         for (int j = 0; j < facesCount; j++) {

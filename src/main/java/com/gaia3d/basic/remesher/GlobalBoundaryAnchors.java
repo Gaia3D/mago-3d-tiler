@@ -4,10 +4,11 @@ import org.joml.Vector3d;
 import org.joml.Vector3i;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class GlobalBoundaryAnchors {
-    public final Map<Vector3i, Vector3d> lockedAveragePositions = new HashMap<>();
+    public final Map<Vector3i, Vector3d> lockedAveragePositions = new LinkedHashMap<>();
 
     public Vector3d getAverage(Vector3i cellIndex) {
         if (cellIndex == null) {return null;}

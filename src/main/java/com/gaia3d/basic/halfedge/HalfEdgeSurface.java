@@ -104,7 +104,7 @@ public class HalfEdgeSurface implements Serializable {
             vertex.setId(i);
         }
 
-        Map<Long, HalfEdge> map = new HashMap<>(halfEdges.size());
+        Map<Long, HalfEdge> map = new LinkedHashMap<>(halfEdges.size());
 
         for (HalfEdge he : halfEdges) {
             HalfEdgeVertex strVertex = he.getStartVertex();
@@ -193,7 +193,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public Map<HalfEdge, Vector3d> getMapHalfEdgeToDirection(Map<HalfEdge, Vector3d> resultMapHalfEdgeToDirection) {
         if (resultMapHalfEdgeToDirection == null) {
-            resultMapHalfEdgeToDirection = new HashMap<>();
+            resultMapHalfEdgeToDirection = new LinkedHashMap<>();
         }
         int halfEdgesCount = halfEdges.size();
         for (int i = 0; i < halfEdgesCount; i++) {
@@ -207,7 +207,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public Map<Vector3d, List<HalfEdgeVertex>> getMapPositionToVertices(Map<Vector3d, List<HalfEdgeVertex>> resultMapPositionToVertices) {
         if (resultMapPositionToVertices == null) {
-            resultMapPositionToVertices = new HashMap<>();
+            resultMapPositionToVertices = new LinkedHashMap<>();
         }
 
         int verticesCount = vertices.size();
@@ -223,7 +223,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public Map<HalfEdgeFace, List<HalfEdge>> getMapFaceToHalfEdges(Map<HalfEdgeFace, List<HalfEdge>> resultMapFaceToHalfEdges) {
         if (resultMapFaceToHalfEdges == null) {
-            resultMapFaceToHalfEdges = new HashMap<>();
+            resultMapFaceToHalfEdges = new LinkedHashMap<>();
         }
 
         int halfEdgesCount = halfEdges.size();
@@ -312,7 +312,7 @@ public class HalfEdgeSurface implements Serializable {
     public int deleteNoUsedVertices() {
         // Sometimes, there are no used vertices
         // The no used vertices must be deleted (vertex indices of the faces will be modified!)
-        Map<HalfEdgeVertex, HalfEdgeVertex> mapUsedVertices = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> mapUsedVertices = new LinkedHashMap<>();
         int halfEdgesCount = halfEdges.size();
         for (int i = 0; i < halfEdgesCount; i++) {
             HalfEdge halfEdge = halfEdges.get(i);
@@ -418,7 +418,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public Map<HalfEdgeVertex, List<HalfEdgeFace>> getMapVertexAllFaces(Map<HalfEdgeVertex, List<HalfEdgeFace>> resultVertexAllFacesMap) {
         if (resultVertexAllFacesMap == null) {
-            resultVertexAllFacesMap = new HashMap<>();
+            resultVertexAllFacesMap = new LinkedHashMap<>();
         }
 
         for (HalfEdge halfEdge : halfEdges) {
@@ -442,7 +442,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public Map<HalfEdgeVertex, List<HalfEdge>> getMapVertexAllOutingEdges(Map<HalfEdgeVertex, List<HalfEdge>> resultVertexAllOutingEdgesMap) {
         if (resultVertexAllOutingEdgesMap == null) {
-            resultVertexAllOutingEdgesMap = new HashMap<>();
+            resultVertexAllOutingEdgesMap = new LinkedHashMap<>();
         }
 
         for (HalfEdge halfEdge : halfEdges) {
@@ -661,11 +661,11 @@ public class HalfEdgeSurface implements Serializable {
     }
 
     public PlaneCutResult cutByPlane(PlaneType planeType, Vector3d planePosition, double error, Map<HalfEdgeVertex, Integer> memSaveVertexIndexMap) {
-        Set<HalfEdgeVertex> tangentCandidates = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<HalfEdgeVertex> tangentCandidates = new LinkedHashSet<>();
 
-        Set<HalfEdgeVertex> coplanarCandidates = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<HalfEdgeVertex> coplanarCandidates = new LinkedHashSet<>();
 
-        Set<HalfEdgeVertex> cuttingVertices = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<HalfEdgeVertex> cuttingVertices = new LinkedHashSet<>();
 
         /*
          * Primera pasada:
@@ -777,7 +777,7 @@ public class HalfEdgeSurface implements Serializable {
         }
 
 
-        Set<HalfEdgeVertex> acceptedTangentSet = Collections.newSetFromMap(new IdentityHashMap<>());
+        Set<HalfEdgeVertex> acceptedTangentSet = new LinkedHashSet<>();
 
         for (HalfEdgeVertex candidate : tangentCandidates) {
             if (isRealTangentVertex(candidate, planeType, planePosition, error, mapVertexAllFacesIndices, memSaveVertexIndexMap)) {
@@ -1434,7 +1434,7 @@ public class HalfEdgeSurface implements Serializable {
     }
 
     public void calculateVertices() {
-        Map<HalfEdgeVertex, HalfEdgeVertex> vertices = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> vertices = new LinkedHashMap<>();
         for (HalfEdgeFace face : faces) {
             HalfEdge halfEdge = face.getHalfEdge();
             List<HalfEdge> halfEdgesLoop = new ArrayList<>();
@@ -1632,7 +1632,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public boolean existNoUsedVertices(List<HalfEdgeVertex> noUsedVertices) {
         // check if there are no used vertices
-        Map<HalfEdgeVertex, HalfEdgeVertex> vertexMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> vertexMap = new LinkedHashMap<>();
         int hedgesCount = halfEdges.size();
         for (int i = 0; i < hedgesCount; i++) {
             HalfEdge hedge = halfEdges.get(i);
@@ -1930,7 +1930,7 @@ public class HalfEdgeSurface implements Serializable {
         this.setObjectIdsInList();
 
         // 1rst, copy vertices
-        Map<HalfEdgeVertex, HalfEdgeVertex> mapOriginalToCloneVertex = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> mapOriginalToCloneVertex = new LinkedHashMap<>();
         List<HalfEdgeVertex> faceVertexList = new ArrayList<>();
         HalfEdgeUtils.getVerticesOfFaces(faces, faceVertexList);
         int verticesCount = faceVertexList.size();
@@ -1944,7 +1944,7 @@ public class HalfEdgeSurface implements Serializable {
         }
 
         // copy faces
-        Map<HalfEdgeFace, HalfEdgeFace> mapOriginalToCloneFace = new HashMap<>();
+        Map<HalfEdgeFace, HalfEdgeFace> mapOriginalToCloneFace = new LinkedHashMap<>();
         facesCount = faces.size();
         for (int i = 0; i < facesCount; i++) {
             HalfEdgeFace face = faces.get(i);
@@ -1956,7 +1956,7 @@ public class HalfEdgeSurface implements Serializable {
         }
 
         // copy halfEdges
-        Map<HalfEdge, HalfEdge> mapOriginalToCloneHalfEdge = new HashMap<>();
+        Map<HalfEdge, HalfEdge> mapOriginalToCloneHalfEdge = new LinkedHashMap<>();
         List<HalfEdge> halfEdgesOfFaces = HalfEdgeUtils.getHalfEdgesOfFaces(faces, null);
         int halfEdgesCount = halfEdgesOfFaces.size();
         for (int i = 0; i < halfEdgesCount; i++) {
@@ -2024,7 +2024,7 @@ public class HalfEdgeSurface implements Serializable {
         this.setObjectIdsInList();
 
         // 1rst, copy vertices
-        Map<HalfEdgeVertex, HalfEdgeVertex> mapOriginalToCloneVertex = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> mapOriginalToCloneVertex = new LinkedHashMap<>();
         int verticesCount = vertices.size();
         for (int i = 0; i < verticesCount; i++) {
             HalfEdgeVertex vertex = vertices.get(i);
@@ -2036,7 +2036,7 @@ public class HalfEdgeSurface implements Serializable {
         }
 
         // copy faces
-        Map<HalfEdgeFace, HalfEdgeFace> mapOriginalToCloneFace = new HashMap<>();
+        Map<HalfEdgeFace, HalfEdgeFace> mapOriginalToCloneFace = new LinkedHashMap<>();
         int facesCount = faces.size();
         for (int i = 0; i < facesCount; i++) {
             HalfEdgeFace face = faces.get(i);
@@ -2048,7 +2048,7 @@ public class HalfEdgeSurface implements Serializable {
         }
 
         // copy halfEdges
-        Map<HalfEdge, HalfEdge> mapOriginalToCloneHalfEdge = new HashMap<>();
+        Map<HalfEdge, HalfEdge> mapOriginalToCloneHalfEdge = new LinkedHashMap<>();
         int halfEdgesCount = halfEdges.size();
         for (int i = 0; i < halfEdgesCount; i++) {
             HalfEdge halfEdge = halfEdges.get(i);
@@ -2133,8 +2133,8 @@ public class HalfEdgeSurface implements Serializable {
 
         TextureAtlasManager textureAtlasManager = new TextureAtlasManager();
         //List<HalfEdgeVertex> faceVertices = new ArrayList<>();
-        //Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMap = new HashMap<>();
-        //Map<HalfEdgeVertex, HalfEdgeVertex> visitedVertexMap = new HashMap<>();
+        //Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMap = new LinkedHashMap<>();
+        //Map<HalfEdgeVertex, HalfEdgeVertex> visitedVertexMap = new LinkedHashMap<>();
 
         // Calculate textures scissor dates.****************************************************************************
         BufferedImage srcImage = texture.getBufferedImage();
@@ -2275,8 +2275,8 @@ public class HalfEdgeSurface implements Serializable {
         List<GaiaTextureScissorData> textureScissorDatasHeight = new ArrayList<>();
 
         List<HalfEdgeVertex> faceVertices = new ArrayList<>();
-        Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMap = new HashMap<>();
-        Map<HalfEdgeVertex, HalfEdgeVertex> visitedVertexMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> groupVertexMap = new LinkedHashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> visitedVertexMap = new LinkedHashMap<>();
 
         // do texture atlas process
         TextureAtlasManager textureAtlasManager = new TextureAtlasManager();
@@ -2513,8 +2513,8 @@ public class HalfEdgeSurface implements Serializable {
     private GaiaSurface getGaiaSurface(List<GaiaVertex> resultGaiaVertices) {
         // 1rst, make maps
         GaiaSurface provisionalSurface = new GaiaSurface();
-        Map<HalfEdgeVertex, GaiaVertex> mapHalfEdgeVertexToGaiaVertex = new HashMap<>();
-        Map<GaiaVertex, Integer> mapGaiaVertexToIndex = new HashMap<>();
+        Map<HalfEdgeVertex, GaiaVertex> mapHalfEdgeVertexToGaiaVertex = new LinkedHashMap<>();
+        Map<GaiaVertex, Integer> mapGaiaVertexToIndex = new LinkedHashMap<>();
 
         int verticesCount = vertices.size();
         for (int i = 0; i < verticesCount; i++) {
@@ -2587,7 +2587,7 @@ public class HalfEdgeSurface implements Serializable {
         this.deleteObjects();
 
         // now, make halfEdgeSurface from the provisionalSurface
-        Map<GaiaVertex, HalfEdgeVertex> mapGaiaVertexToHalfEdgeVertex = new HashMap<>();
+        Map<GaiaVertex, HalfEdgeVertex> mapGaiaVertexToHalfEdgeVertex = new LinkedHashMap<>();
 
         List<HalfEdge> memSaveHalfEdges = new ArrayList<>();
 
@@ -2642,7 +2642,7 @@ public class HalfEdgeSurface implements Serializable {
     }
 
     public int[] getIndices() {
-        Map<HalfEdgeVertex, Integer> vertexIndexMap = new HashMap<>();
+        Map<HalfEdgeVertex, Integer> vertexIndexMap = new LinkedHashMap<>();
         int verticesCount = vertices.size();
         for (int i = 0; i < verticesCount; i++) {
             HalfEdgeVertex vertex = vertices.get(i);
@@ -2682,7 +2682,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> getMapClassifyIdToCameraDirectionTypeToFaces(Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapFaceGroupByClassifyIdAndObliqueCamDirType) {
         if (mapFaceGroupByClassifyIdAndObliqueCamDirType == null) {
-            mapFaceGroupByClassifyIdAndObliqueCamDirType = new HashMap<>();
+            mapFaceGroupByClassifyIdAndObliqueCamDirType = new LinkedHashMap<>();
         }
 
         int facesCount = faces.size();
@@ -2691,7 +2691,7 @@ public class HalfEdgeSurface implements Serializable {
             CameraDirectionType bestObliqueCameraDirectionType = face.getCameraDirectionType();
             int ClassifyId = face.getClassifyId();
 
-            Map<CameraDirectionType, List<HalfEdgeFace>> mapFaceGroupByPlaneType = mapFaceGroupByClassifyIdAndObliqueCamDirType.computeIfAbsent(ClassifyId, k -> new HashMap<>());
+            Map<CameraDirectionType, List<HalfEdgeFace>> mapFaceGroupByPlaneType = mapFaceGroupByClassifyIdAndObliqueCamDirType.computeIfAbsent(ClassifyId, k -> new LinkedHashMap<>());
             List<HalfEdgeFace> faceGroup = mapFaceGroupByPlaneType.computeIfAbsent(bestObliqueCameraDirectionType, k -> new ArrayList<>());
             faceGroup.add(face);
         }
@@ -2728,7 +2728,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public void updateFacesList() {
         // remake faces list by halfEdges
-        Map<HalfEdgeFace, HalfEdgeFace> mapFace = new HashMap<>();
+        Map<HalfEdgeFace, HalfEdgeFace> mapFace = new LinkedHashMap<>();
         int hedgesCount = halfEdges.size();
         for (int i = 0; i < hedgesCount; i++) {
             HalfEdge halfEdge = halfEdges.get(i);
@@ -2748,7 +2748,7 @@ public class HalfEdgeSurface implements Serializable {
 
     public void updateVerticesList() {
         // remake vertices list by faces
-        Map<HalfEdgeVertex, HalfEdgeVertex> mapVertex = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> mapVertex = new LinkedHashMap<>();
         int hedgesCount = halfEdges.size();
         for (int i = 0; i < hedgesCount; i++) {
             HalfEdge halfEdge = halfEdges.get(i);

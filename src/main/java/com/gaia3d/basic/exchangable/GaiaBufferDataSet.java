@@ -15,6 +15,7 @@ import org.joml.Vector3d;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -33,7 +34,7 @@ public class GaiaBufferDataSet implements Serializable {
     private Matrix4d preMultipliedTransformMatrix = null;
 
     public GaiaBufferDataSet() {
-        this.buffers = new HashMap<>();
+        this.buffers = new LinkedHashMap<>();
     }
 
     public GaiaPrimitive toPrimitive() {

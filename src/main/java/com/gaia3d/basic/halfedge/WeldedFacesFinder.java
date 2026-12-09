@@ -1,6 +1,7 @@
 package com.gaia3d.basic.halfedge;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -15,7 +16,7 @@ public class WeldedFacesFinder {
         List<HalfEdgeFace> faces = surface.getFaces();
 
         MapVertexAllFacesIndices resultMapVertexAllFacesIndices = HalfEdgeUtils.getMapVertexAllFacesIndices(surface);
-        Set<HalfEdgeFace> mapVisitedFaces = new HashSet<>();
+        Set<HalfEdgeFace> mapVisitedFaces = new LinkedHashSet<>();
 
         int facesCount = faces.size();
         HalfEdgeUtils.setHalfEdgeFacesIdsInList(faces);

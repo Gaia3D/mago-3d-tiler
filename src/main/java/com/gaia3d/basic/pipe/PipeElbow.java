@@ -10,6 +10,7 @@ import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,8 +40,8 @@ public class PipeElbow extends TopologicalNode {
         super(vector3d);
         this.profileType = profileType;
         this.elbowRadius = elbowRadius;
-        mapEdgeLinkPositions = new HashMap<>();
-        mapEdgeLinkNormals = new HashMap<>();
+        mapEdgeLinkPositions = new LinkedHashMap<>();
+        mapEdgeLinkNormals = new LinkedHashMap<>();
     }
 
     @Deprecated

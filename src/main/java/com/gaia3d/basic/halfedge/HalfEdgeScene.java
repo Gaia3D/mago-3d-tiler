@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.io.Serializable;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -167,7 +168,7 @@ public class HalfEdgeScene implements Serializable {
         int cutCountBefore =
                 result.getHalfEdgesCutCount();
 
-        Map<HalfEdgeVertex, Integer> memSaveVertexIndexMap = new HashMap<>();
+        Map<HalfEdgeVertex, Integer> memSaveVertexIndexMap = new LinkedHashMap<>();
         for (HalfEdgeNode node : nodes) {
             if (node == null) {
                 continue;

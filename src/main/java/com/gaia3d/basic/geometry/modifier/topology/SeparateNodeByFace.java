@@ -177,7 +177,7 @@ public class SeparateNodeByFace {
                 .toList();
 
         // 1. 사용된 인덱스만 수집
-        Set<Integer> usedIndexSet = new HashSet<>();
+        Set<Integer> usedIndexSet = new LinkedHashSet<>();
         for (GaiaFace face : faces) {
             //log.info(Arrays.toString(face.getFaceColor()) + " - " + face.getIndices().length);
             for (int index : face.getIndices()) {
@@ -186,7 +186,7 @@ public class SeparateNodeByFace {
         }
 
         // 2. 기존 index -> 새로운 index 매핑 생성
-        Map<Integer, Integer> oldToNewIndexMap = new HashMap<>();
+        Map<Integer, Integer> oldToNewIndexMap = new LinkedHashMap<>();
         List<GaiaVertex> newVertices = new ArrayList<>();
         int newIndex = 0;
         for (int oldIndex : usedIndexSet.stream()

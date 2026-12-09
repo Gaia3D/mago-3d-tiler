@@ -11,6 +11,7 @@ import org.joml.Vector3d;
 
 import java.io.Serializable;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -356,7 +357,7 @@ public class HalfEdgeVertex implements Serializable {
             resultHalfEdges = new ArrayList<>();
         }
 
-        Set<HalfEdge> visited = new HashSet<>();
+        Set<HalfEdge> visited = new LinkedHashSet<>();
 
         boolean isInterior = true; // init as true
         HalfEdge currentEdge = this.outingHalfEdge;

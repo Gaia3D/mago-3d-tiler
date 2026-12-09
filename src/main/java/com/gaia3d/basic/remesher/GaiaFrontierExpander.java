@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -366,7 +367,7 @@ public class GaiaFrontierExpander {
     }
 
     private Map<Integer, List<GaiaFace>> buildVertexToFaces(List<GaiaFace> faces) {
-        Map<Integer, List<GaiaFace>> result = new HashMap<>();
+        Map<Integer, List<GaiaFace>> result = new LinkedHashMap<>();
 
         for (GaiaFace face : faces) {
             if (face == null || face.getIndices() == null) {

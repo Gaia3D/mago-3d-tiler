@@ -50,7 +50,7 @@ public class TexAwareReMesherByOctree {
         int normalCount = 0;
         int vertexCount = 0;
 
-        Set<Integer> usedIndices = new HashSet<>();
+        Set<Integer> usedIndices = new LinkedHashSet<>();
 
         for (GeometryContent faceData : faceDataList) {
             GaiaFaceContent faceContent = (GaiaFaceContent) faceData;
@@ -284,7 +284,7 @@ public class TexAwareReMesherByOctree {
         octreeFaces.makeTree();
 
         List<GaiaOctree<GeometryContent>> octreesWithContent = octreeFaces.extractOctreesWithContents();
-        Set<GaiaVertex> verticesToReMesh = new HashSet<>();
+        Set<GaiaVertex> verticesToReMesh = new LinkedHashSet<>();
         List<GaiaFace> facesOfOctree = new ArrayList<>();
 
         int countAux = 0;

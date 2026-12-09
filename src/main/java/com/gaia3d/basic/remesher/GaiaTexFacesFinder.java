@@ -4,6 +4,7 @@ import com.gaia3d.basic.model.GaiaFace;
 import com.gaia3d.basic.model.GaiaSurface;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,7 +27,7 @@ public class GaiaTexFacesFinder {
 
     private static List<Island> buildIslandsFromUnionFind(List<GaiaFace> faces, UnionFind unionFind) {
         List<Island> result = new ArrayList<>();
-        Map<Integer, Island> rootToIsland = new HashMap<>();
+        Map<Integer, Island> rootToIsland = new LinkedHashMap<>();
 
         int facesCount = faces.size();
 

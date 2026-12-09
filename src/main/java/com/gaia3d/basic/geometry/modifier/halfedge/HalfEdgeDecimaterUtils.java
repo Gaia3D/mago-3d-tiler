@@ -15,7 +15,7 @@ import java.util.*;
 public class HalfEdgeDecimaterUtils {
     public static Map<HalfEdge, Vector3d> getMapHalfEdgeToDirection(Map<HalfEdge, Vector3d> resultMapHalfEdgeToDirection, List<HalfEdge> halfEdges) {
         if (resultMapHalfEdgeToDirection == null) {
-            resultMapHalfEdgeToDirection = new HashMap<>();
+            resultMapHalfEdgeToDirection = new LinkedHashMap<>();
         }
         int halfEdgesCount = halfEdges.size();
         for (int i = 0; i < halfEdgesCount; i++) {
@@ -112,7 +112,7 @@ public class HalfEdgeDecimaterUtils {
 
     public static Map<HalfEdgeFace, List<HalfEdge>> getMapFaceToHalfEdges(Map<HalfEdgeFace, List<HalfEdge>> resultMapFaceToHalfEdges, List<HalfEdge> halfEdges) {
         if (resultMapFaceToHalfEdges == null) {
-            resultMapFaceToHalfEdges = new HashMap<>();
+            resultMapFaceToHalfEdges = new LinkedHashMap<>();
         }
 
         int halfEdgesCount = halfEdges.size();
@@ -129,7 +129,7 @@ public class HalfEdgeDecimaterUtils {
     public static Map<HalfEdgeVertex, List<HalfEdgeVertex>> getMapVertexToSamePosVertices(Map<HalfEdgeVertex, List<HalfEdgeVertex>> resultMapVertexToSamePosVertices,
                                                                                           List<HalfEdgeVertex> vertices, boolean checkTexCoords) {
         if (resultMapVertexToSamePosVertices == null) {
-            resultMapVertexToSamePosVertices = new HashMap<>();
+            resultMapVertexToSamePosVertices = new LinkedHashMap<>();
         }
 
 //        HalfEdgeOctreeFaces octree = new HalfEdgeOctreeFaces(null);
