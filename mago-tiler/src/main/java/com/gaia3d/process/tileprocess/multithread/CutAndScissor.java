@@ -36,7 +36,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 @Slf4j
-public class CutAndScissorMTV2 {
+public class CutAndScissor {
 
     private static final int BOUNDARY_FILE_MAGIC = 0x43415332;
     private static final int BOUNDARY_FILE_VERSION = 1;
@@ -52,11 +52,11 @@ public class CutAndScissorMTV2 {
 
     private final int threadCount;
 
-    public CutAndScissorMTV2() {
+    public CutAndScissor() {
         this(2);
     }
 
-    public CutAndScissorMTV2(int threadCount) {
+    public CutAndScissor(int threadCount) {
         this.threadCount = Math.max(1, threadCount);
     }
 
@@ -363,7 +363,7 @@ public class CutAndScissorMTV2 {
         }
 
         int realThreadCount = Math.min(threadCount, validTileCount);
-        Path boundaryDataDirectory = Path.of(globalOptions.getTempPath(), "cutTemp", "boundaryDataV2", UUID.randomUUID().toString());
+        Path boundaryDataDirectory = Path.of(globalOptions.getTempPath(), "cutTemp", "boundaryData", UUID.randomUUID().toString());
 
         try {
             Files.createDirectories(boundaryDataDirectory);
@@ -371,7 +371,7 @@ public class CutAndScissorMTV2 {
             throw new RuntimeException("Could not create boundary-data directory: " + boundaryDataDirectory, e);
         }
 
-        log.info("Cutting and Scissor V2 process started. " + "Tiles: {}, threads: {}", validTileCount, realThreadCount);
+        log.info("Cutting and Scissor process started. " + "Tiles: {}, threads: {}", validTileCount, realThreadCount);
 
         List<BoundaryTaskSource> boundaryTaskSources = new ArrayList<>(validTileCount);
         ExecutorService executor = Executors.newFixedThreadPool(realThreadCount);
@@ -402,7 +402,7 @@ public class CutAndScissorMTV2 {
                     boundaryTaskSources.add(new BoundaryTaskSource(taskResult.sourcePath(), taskResult.boundaryDataPath()));
                 }
 
-                log.info("Cut and Scissor V2 completed: {} / {}", i + 1, submittedTasks);
+                log.info("Cut and Scissor completed: {} / {}", i + 1, submittedTasks);
             }
 
         } catch (InterruptedException e) {
@@ -410,7 +410,7 @@ public class CutAndScissorMTV2 {
             executor.shutdownNow();
             deleteBoundaryFiles(boundaryTaskSources);
             deleteDirectoryQuietly(boundaryDataDirectory);
-            throw new RuntimeException("Cut and Scissor V2 process interrupted", e);
+            throw new RuntimeException("Cut and Scissor process interrupted", e);
 
         } catch (ExecutionException e) {
             executor.shutdownNow();
@@ -422,7 +422,7 @@ public class CutAndScissorMTV2 {
                 throw runtimeException;
             }
 
-            throw new RuntimeException("Cut and Scissor V2 worker failed", cause);
+            throw new RuntimeException("Cut and Scissor worker failed", cause);
         }
 
         /*
@@ -511,14 +511,14 @@ public class CutAndScissorMTV2 {
                     mergePartialBoundaryDataByLod(result, taskResult.partialDataByLod());
                 }
 
-                log.info("Boundary accumulation V2 completed: {} / {}", i + 1, sources.size());
+                log.info("Boundary accumulation completed: {} / {}", i + 1, sources.size());
             }
 
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             executor.shutdownNow();
 
-            throw new RuntimeException("Boundary accumulation V2 interrupted", e);
+            throw new RuntimeException("Boundary accumulation interrupted", e);
 
         } catch (ExecutionException e) {
             executor.shutdownNow();
@@ -529,7 +529,7 @@ public class CutAndScissorMTV2 {
                 throw runtimeException;
             }
 
-            throw new RuntimeException("Boundary accumulation V2 worker failed", cause);
+            throw new RuntimeException("Boundary accumulation worker failed", cause);
         }
 
         return result;
@@ -690,7 +690,7 @@ public class CutAndScissorMTV2 {
 
             result.put(lod, new LodBoundaryAnchors(cellGrid, globalAnchors));
 
-            log.info("Global boundary anchors V2 built. " + "LOD={}, cuttingPoints={}, " + "frontierCandidates={}, " + "cuttingAnchors={}, " + "conflictingCuttingCells={}, " + "sharedFrontierAnchors={}, anchors={}", lod, cuttingPointCount, frontierCandidateCount, cuttingAnchorCount, conflictingCuttingCells, sharedFrontierAnchors, globalAnchors.size());
+            log.info("Global boundary anchors built. " + "LOD={}, cuttingPoints={}, " + "frontierCandidates={}, " + "cuttingAnchors={}, " + "conflictingCuttingCells={}, " + "sharedFrontierAnchors={}, anchors={}", lod, cuttingPointCount, frontierCandidateCount, cuttingAnchorCount, conflictingCuttingCells, sharedFrontierAnchors, globalAnchors.size());
 
             if (boundaryData != null) {
                 boundaryData.clear();

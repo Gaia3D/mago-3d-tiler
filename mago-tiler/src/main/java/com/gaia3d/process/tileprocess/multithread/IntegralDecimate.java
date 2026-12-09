@@ -2,6 +2,7 @@ package com.gaia3d.process.tileprocess.multithread;
 
 import com.gaia3d.basic.exchangable.SceneInfo;
 import com.gaia3d.basic.geometry.GaiaBoundingBox;
+import com.gaia3d.basic.halfedge.DecimateParameters;
 import com.gaia3d.basic.halfedge.HalfEdgeScene;
 import com.gaia3d.basic.magogl.backend.SoftwareRenderingBackend;
 import com.gaia3d.basic.remesher.ReMeshParameters;
@@ -11,25 +12,39 @@ import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix4d;
 
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
 
 @Slf4j
-public final class IntegralReMeshMT {
+public final class IntegralDecimate {
 
     private final int threadCount;
 
-    public IntegralReMeshMT() {
+    public IntegralDecimate() {
         this(2);
     }
 
-    public IntegralReMeshMT(
+    public IntegralDecimate(
             int threadCount
     ) {
         this.threadCount =
                 Math.max(1, threadCount);
+    }
+
+    private static DecimateParameters copyDecimateParameters(
+            DecimateParameters source
+    ) {
+        if (source == null) {
+            return new DecimateParameters();
+        }
+
+        /*
+         * Requiere constructor de copia.
+         */
+        return source.clone();
     }
 
     private static ReMeshParameters copyReMeshParameters(
@@ -38,12 +53,6 @@ public final class IntegralReMeshMT {
         if (source == null) {
             return new ReMeshParameters();
         }
-
-        /*
-         * Preferiblemente:
-         *
-         * return source.copyForWorker();
-         */
 
         ReMeshParameters result =
                 new ReMeshParameters();
@@ -60,7 +69,7 @@ public final class IntegralReMeshMT {
         );
 
         /*
-         * Valores propios del worker.
+         * Valores privados de cada worker.
          */
         result.setAngleDeg(
                 source.getAngleDeg()
@@ -75,77 +84,53 @@ public final class IntegralReMeshMT {
 
     public void process(
             List<NodeJob> jobs,
+            DecimateParameters baseDecimateParameters,
             ReMeshParameters baseReMeshParameters,
             Consumer<NodeResult> resultConsumer
     ) {
-        if (jobs == null
-                || jobs.isEmpty()
-                || resultConsumer == null) {
-            return;
-        }
-
-        List<NodeJob> validJobs =
-                new ArrayList<>(jobs.size());
-
-        for (NodeJob job : jobs) {
-            if (job == null
-                    || job.node() == null
-                    || job.sceneInfos() == null
-                    || job.sceneInfos().isEmpty()
-                    || job.nodeBBoxLC() == null
-                    || job.nodeTransformMatrix() == null) {
-                continue;
-            }
-
-            validJobs.add(job);
-        }
-
-        if (validJobs.isEmpty()) {
-            return;
-        }
-
-        int realThreadCount =
-                Math.min(
-                        threadCount,
-                        validJobs.size()
-                );
-
-        log.info(
-                "Integral reMesh MT started. nodes={}, threads={}",
-                validJobs.size(),
-                realThreadCount
+        Objects.requireNonNull(
+                jobs,
+                "jobs must not be null"
         );
 
-        ExecutorService executor =
+        Objects.requireNonNull(
+                resultConsumer,
+                "resultConsumer must not be null"
+        );
+
+        if (jobs.isEmpty()) {
+            return;
+        }
+
+        ExecutorService executorService =
                 Executors.newFixedThreadPool(
-                        realThreadCount
+                        threadCount
                 );
 
         CompletionService<NodeResult> completionService =
                 new ExecutorCompletionService<>(
-                        executor
+                        executorService
                 );
 
         /*
-         * Limit the number of submitted jobs to prevent the
-         * executor queue from retaining every NodeJob at once.
+         * Keep only a small number of jobs in flight.
+         * This provides backpressure and prevents finished
+         * scenes from accumulating in memory.
          */
         int maxInFlight =
                 Math.max(
-                        realThreadCount * 2,
-                        realThreadCount
+                        threadCount * 2,
+                        1
                 );
 
-        java.util.Iterator<NodeJob> jobIterator =
-                validJobs.iterator();
+        Iterator<NodeJob> jobIterator =
+                jobs.iterator();
 
-        int inFlightCount = 0;
+        int submittedCount = 0;
         int completedCount = 0;
+        int inFlightCount = 0;
 
         try {
-            /*
-             * Submit the initial batch.
-             */
             while (jobIterator.hasNext()
                     && inFlightCount < maxInFlight) {
 
@@ -155,15 +140,17 @@ public final class IntegralReMeshMT {
                 completionService.submit(
                         () -> processSingleNode(
                                 job,
+                                baseDecimateParameters,
                                 baseReMeshParameters
                         )
                 );
 
+                submittedCount++;
                 inFlightCount++;
             }
 
-            while (completedCount < validJobs.size()) {
-                Future<NodeResult> future =
+            while (completedCount < jobs.size()) {
+                Future<NodeResult> completedFuture =
                         completionService.take();
 
                 inFlightCount--;
@@ -172,29 +159,22 @@ public final class IntegralReMeshMT {
 
                 try {
                     result =
-                            future.get();
-
+                            completedFuture.get();
                 } catch (ExecutionException e) {
                     Throwable cause =
                             e.getCause();
 
-                    if (cause instanceof RuntimeException runtimeException) {
-                        throw runtimeException;
-                    }
-
                     throw new RuntimeException(
-                            "Integral reMesh MT worker failed",
+                            "Integral decimate worker failed",
                             cause
                     );
                 }
 
                 /*
-                 * All workers remain parallel, but completed results
-                 * are processed sequentially by the caller thread.
+                 * This runs in the caller thread, not in a worker.
+                 * Result processing therefore remains sequential.
                  */
-                if (result != null
-                        && result.halfEdgeScene() != null) {
-
+                if (result != null) {
                     resultConsumer.accept(
                             result
                     );
@@ -203,15 +183,11 @@ public final class IntegralReMeshMT {
                 completedCount++;
 
                 log.info(
-                        "Integral reMesh MT completed: {} / {}",
+                        "Integral decimate completed: {} / {}",
                         completedCount,
-                        validJobs.size()
+                        jobs.size()
                 );
 
-                /*
-                 * Submit one new job after consuming one result.
-                 * This provides backpressure.
-                 */
                 if (jobIterator.hasNext()) {
                     NodeJob job =
                             jobIterator.next();
@@ -219,31 +195,37 @@ public final class IntegralReMeshMT {
                     completionService.submit(
                             () -> processSingleNode(
                                     job,
+                                    baseDecimateParameters,
                                     baseReMeshParameters
                             )
                     );
 
+                    submittedCount++;
                     inFlightCount++;
                 }
             }
-
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
 
             throw new RuntimeException(
-                    "Integral reMesh MT interrupted",
+                    "Integral decimate was interrupted",
                     e
             );
-
         } finally {
-            executor.shutdownNow();
+            executorService.shutdownNow();
         }
     }
 
     private NodeResult processSingleNode(
             NodeJob job,
+            DecimateParameters baseDecimateParameters,
             ReMeshParameters baseReMeshParameters
     ) {
+        DecimateParameters localDecimateParameters =
+                copyDecimateParameters(
+                        baseDecimateParameters
+                );
+
         ReMeshParameters localReMeshParameters =
                 copyReMeshParameters(
                         baseReMeshParameters
@@ -253,22 +235,22 @@ public final class IntegralReMeshMT {
                 new ArrayList<>(1);
 
         /*
-         * Backend, sesión, FBO y renderizador
-         * exclusivos del worker.
+         * Cada worker tiene:
+         *
+         * - backend propio;
+         * - sesión propia;
+         * - FBOs propios;
+         * - parámetros mutables propios.
          */
         MagoReTextureByObliqueCamera processor =
                 new MagoReTextureByObliqueCamera(
                         new SoftwareRenderingBackend()
                 );
 
-        /*
-         * V2, as the single-threaded path of v1.17.0 used. The 2by2 variant pushes every piece's
-         * frontier out by half a cell before clustering, which folds and cracks flat ground and
-         * roofs at the coarse reMesh LODs.
-         */
-        processor.integralReMeshByObliqueCameraV2(
+        processor.integralDecimateByObliqueCamera(
                 job.sceneInfos(),
                 localResultScenes,
+                localDecimateParameters,
                 localReMeshParameters,
                 job.nodeBBoxLC().clone(),
                 new Matrix4d(
@@ -277,27 +259,17 @@ public final class IntegralReMeshMT {
                 job.maxScreenSize(),
                 job.outputPath(),
                 job.nodeName(),
-                job.lod(),
-                job.node()
+                job.lod()
         );
 
         if (localResultScenes.isEmpty()) {
             log.info(
-                    "Integral reMesh produced no scene. "
+                    "Integral decimate produced no scene. "
                             + "node={}",
                     job.nodeName()
             );
 
             return null;
-        }
-
-        if (localResultScenes.size() > 1) {
-            log.warn(
-                    "Integral reMesh produced multiple scenes. "
-                            + "node={}, scenes={}",
-                    job.nodeName(),
-                    localResultScenes.size()
-            );
         }
 
         return new NodeResult(
@@ -351,10 +323,7 @@ public final class IntegralReMeshMT {
                     );
 
             maxScreenSize =
-                    Math.max(
-                            maxScreenSize,
-                            1
-                    );
+                    Math.max(1, maxScreenSize);
 
             nodeName =
                     nodeName == null

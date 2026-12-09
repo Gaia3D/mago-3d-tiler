@@ -136,9 +136,9 @@ public class SmallPhotogrammetryTiler extends PhotogrammetryTiler {
         // after the cut, every tileInfo lies inside one node of the depth of this lod
         int currDepth = projectMaxDepthIdx - lod;
         List<TileInfo> cuttedTileInfos = new ArrayList<>();
-        cuttingAndScissorProcessST(tileInfosCopy, lod, root, cuttedTileInfos, projectMaxDepthIdx);
+        cuttingAndScissorProcess(tileInfosCopy, lod, root, cuttedTileInfos, projectMaxDepthIdx);
         // same content path as the regular photogrammetry leaves: merge the cut scenes per node and write them with the photogrammetry batcher
-        integralLeafScenesMT(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, globalOptions.getMultiThreadCount());
+        integralLeafScenes(cuttedTileInfos, lod, currDepth, root, projectMaxDepthIdx, globalOptions.getMultiThreadCount());
     }
 
     /**
@@ -215,7 +215,7 @@ public class SmallPhotogrammetryTiler extends PhotogrammetryTiler {
         }
     }
 
-    private void cuttingAndScissorProcessST(List<TileInfo> tileInfos, int lod, Node rootNode, List<TileInfo> resultTileInfos, int maxDepth) {
+    private void cuttingAndScissorProcess(List<TileInfo> tileInfos, int lod, Node rootNode, List<TileInfo> resultTileInfos, int maxDepth) {
         log.info("Cutting and Scissor process is started. Total tileInfos : {}", tileInfos.size());
         int counter = 0;
         for (TileInfo tileInfo : tileInfos) {

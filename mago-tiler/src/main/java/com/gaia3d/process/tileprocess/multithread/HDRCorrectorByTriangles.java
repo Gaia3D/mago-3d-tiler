@@ -29,15 +29,15 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Only the texture copies in the temp directory are rewritten; the source textures are never touched.
  */
 @Slf4j
-public class HDRCorrectorByTrianglesMT {
+public class HDRCorrectorByTriangles {
     private final int analysisThreadCount;
     private final int correctionThreadCount;
 
-    public HDRCorrectorByTrianglesMT() {
+    public HDRCorrectorByTriangles() {
         this(2, 2);
     }
 
-    public HDRCorrectorByTrianglesMT(int analysisThreadCount, int correctionThreadCount) {
+    public HDRCorrectorByTriangles(int analysisThreadCount, int correctionThreadCount) {
         this.analysisThreadCount = Math.max(1, analysisThreadCount);
         this.correctionThreadCount = Math.max(1, correctionThreadCount);
     }

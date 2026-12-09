@@ -26,10 +26,10 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Dense scenes are first re-meshed by a texture-aware octree remesher. Each scene is written back over its own temp file.
  */
 @Slf4j
-public class LeafSceneDecimatorMT {
+public class LeafSceneDecimator {
     private final int threadCount;
 
-    public LeafSceneDecimatorMT(int threadCount) {
+    public LeafSceneDecimator(int threadCount) {
         this.threadCount = Math.max(1, threadCount);
     }
 
