@@ -25,7 +25,7 @@ public final class FaceVisibilityManager {
 
     private final Map<CameraDirectionType, FaceVisibilityData> faceVisibilityDataMap = new EnumMap<>(CameraDirectionType.class);
 
-    private final Map<Integer, Set<CameraDirectionType>> mapFaceIdToInnerPointValidCameras = new HashMap<>();
+    private final Map<Integer, Set<CameraDirectionType>> mapFaceIdToInnerPointValidCameras = new LinkedHashMap<>();
 
     private static int countVisibleInnerPoints(GaiaFace face, List<GaiaVertex> vertices, Matrix4d modelViewMatrix, GaiaBoundingBox bbox, double bboxSizeX, double bboxSizeY, int[] faceCodeBuffer, int width, int height, int expectedFaceCode, int searchRadius, int requiredVisiblePoints, Vector4d transformedScratch) {
         int[] indices = face.getIndices();
@@ -308,7 +308,7 @@ public final class FaceVisibilityManager {
     }
 
     private void addInnerPointValidCamera(GaiaFace face, CameraDirectionType direction) {
-        mapFaceIdToInnerPointValidCameras.computeIfAbsent(face.getId(), ignored -> new HashSet<>()).add(direction);
+        mapFaceIdToInnerPointValidCameras.computeIfAbsent(face.getId(), ignored -> new LinkedHashSet<>()).add(direction);
     }
 
     public void clear() {
@@ -328,12 +328,12 @@ public final class FaceVisibilityManager {
     }
 
     public Map<GaiaFace, CameraDirectionType> solveCameraDirectionTypeToFaces(List<GaiaPrimitive> gaiaPrimitives) {
-        Map<GaiaFace, List<CameraDirectionCandidate>> mapFaceToCamCandidates = new HashMap<>();
-        Map<GaiaFace, Vector3d> mapFaceToNormal = new HashMap<>();
-        Map<GaiaFace, List<GaiaFace>> mapFaceToNeighbors = new HashMap<>();
+        Map<GaiaFace, List<CameraDirectionCandidate>> mapFaceToCamCandidates = new LinkedHashMap<>();
+        Map<GaiaFace, Vector3d> mapFaceToNormal = new LinkedHashMap<>();
+        Map<GaiaFace, List<GaiaFace>> mapFaceToNeighbors = new LinkedHashMap<>();
 
         if (gaiaPrimitives == null || gaiaPrimitives.isEmpty()) {
-            return new HashMap<>();
+            return new LinkedHashMap<>();
         }
 
         for (GaiaPrimitive primitive : gaiaPrimitives) {
@@ -384,8 +384,8 @@ public final class FaceVisibilityManager {
     }
 
     private Map<GaiaFace, CameraDirectionType> buildCameraIslandsByPropagation(List<GaiaFace> allFaces, Map<GaiaFace, List<CameraDirectionCandidate>> mapFaceToCamCandidates, Map<GaiaFace, List<GaiaFace>> mapFaceToNeighbors, Map<GaiaFace, Vector3d> mapFaceToNormal, double minCandidateRatio, double normalDotThreshold, int maxSeedCandidatesToTry) {
-        Map<GaiaFace, CameraDirectionType> result = new HashMap<>();
-        Set<GaiaFace> visited = new HashSet<>();
+        Map<GaiaFace, CameraDirectionType> result = new LinkedHashMap<>();
+        Set<GaiaFace> visited = new LinkedHashSet<>();
 
         for (GaiaFace seedFace : allFaces) {
             if (seedFace == null || visited.contains(seedFace)) {
@@ -416,7 +416,7 @@ public final class FaceVisibilityManager {
                     continue;
                 }
 
-                Set<GaiaFace> candidateVisited = new HashSet<>();
+                Set<GaiaFace> candidateVisited = new LinkedHashSet<>();
 
                 List<GaiaFace> island = growCameraIsland(seedFace, candidateCamera, mapFaceToCamCandidates, mapFaceToNeighbors, mapFaceToNormal, visited, candidateVisited, minCandidateRatio, normalDotThreshold);
 
@@ -455,7 +455,7 @@ public final class FaceVisibilityManager {
     }
 
     private void absorbSmallCameraComponents(List<GaiaFace> allFaces, Map<GaiaFace, List<GaiaFace>> neighborsMap, Map<GaiaFace, List<CameraDirectionCandidate>> candidatesMap, Map<GaiaFace, CameraDirectionType> cameraByFace, double minCandidateRatio, int maxSmallComponentFaces) {
-        Set<GaiaFace> visited = new HashSet<>();
+        Set<GaiaFace> visited = new LinkedHashSet<>();
 
         for (GaiaFace seed : allFaces) {
             if (seed == null || visited.contains(seed)) {
@@ -782,10 +782,10 @@ public final class FaceVisibilityManager {
     }
 
     private Map<GaiaFace, List<GaiaFace>> buildGaiaFaceNeighbors(List<GaiaFace> faces) {
-        Map<GaiaWeldedFacesFinder.EdgeKey, List<GaiaFace>> edgeToFaces = new HashMap<>();
+        Map<GaiaWeldedFacesFinder.EdgeKey, List<GaiaFace>> edgeToFaces = new LinkedHashMap<>();
 
         if (faces == null || faces.isEmpty()) {
-            return new HashMap<>();
+            return new LinkedHashMap<>();
         }
 
         for (GaiaFace face : faces) {
@@ -804,7 +804,7 @@ public final class FaceVisibilityManager {
             }
         }
 
-        Map<GaiaFace, List<GaiaFace>> faceToNeighbors = new HashMap<>();
+        Map<GaiaFace, List<GaiaFace>> faceToNeighbors = new LinkedHashMap<>();
 
         for (List<GaiaFace> edgeFaces : edgeToFaces.values()) {
             if (edgeFaces == null || edgeFaces.size() < 2) {

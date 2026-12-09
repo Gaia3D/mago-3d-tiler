@@ -349,8 +349,8 @@ public class CutAndScissor {
      * - create the final LodBoundaryAnchors.
      */
     public CutAndScissorResult apply(List<TileInfo> tileInfos, Node rootNode, int projectMaxDepthIdx, GaiaBoundingBox rootNodeBBoxLC) {
-        Map<Integer, List<TileInfo>> resultsByLod = new HashMap<>();
-        Map<Integer, LodBoundaryAnchors> boundaryAnchorsByLod = new HashMap<>();
+        Map<Integer, List<TileInfo>> resultsByLod = new LinkedHashMap<>();
+        Map<Integer, LodBoundaryAnchors> boundaryAnchorsByLod = new LinkedHashMap<>();
 
         if (tileInfos == null || tileInfos.isEmpty() || rootNode == null || rootNodeBBoxLC == null) {
             return new CutAndScissorResult(resultsByLod, boundaryAnchorsByLod);
@@ -375,7 +375,8 @@ public class CutAndScissor {
 
         List<BoundaryTaskSource> boundaryTaskSources = new ArrayList<>(validTileCount);
         ExecutorService executor = Executors.newFixedThreadPool(realThreadCount);
-        CompletionService<CutTaskResult> completionService = new ExecutorCompletionService<>(executor);
+        // results are merged in submission order, not completion order, so the output does not depend on thread timing
+        List<Future<CutTaskResult>> futures = new ArrayList<>();
 
         int submittedTasks = 0;
         int nextSourceTileId = 0;
@@ -386,7 +387,7 @@ public class CutAndScissor {
             }
 
             int sourceTileId = nextSourceTileId++;
-            completionService.submit(() -> processSingleTile(tileInfo, sourceTileId, rootNode, projectMaxDepthIdx, boundaryDataDirectory));
+            futures.add(executor.submit(() -> processSingleTile(tileInfo, sourceTileId, rootNode, projectMaxDepthIdx, boundaryDataDirectory)));
             submittedTasks++;
         }
 
@@ -394,8 +395,7 @@ public class CutAndScissor {
 
         try {
             for (int i = 0; i < submittedTasks; i++) {
-                Future<CutTaskResult> future = completionService.take();
-                CutTaskResult taskResult = future.get();
+                CutTaskResult taskResult = futures.get(i).get();
 
                 if (taskResult != null) {
                     mergeResults(resultsByLod, taskResult.tileInfosByLod());
@@ -451,7 +451,7 @@ public class CutAndScissor {
     }
 
     private Map<Integer, CellGrid3D> createCellGridsByLod(Map<Integer, List<TileInfo>> tileInfosByLod, int maxDepth, GaiaBoundingBox rootNodeBBoxLC) {
-        Map<Integer, CellGrid3D> result = new HashMap<>();
+        Map<Integer, CellGrid3D> result = new LinkedHashMap<>();
 
         if (tileInfosByLod == null || tileInfosByLod.isEmpty() || rootNodeBBoxLC == null) {
             return result;
@@ -478,7 +478,7 @@ public class CutAndScissor {
     }
 
     private Map<Integer, PartialLodBoundaryData> processBoundaryDataFiles(List<BoundaryTaskSource> sources, Map<Integer, CellGrid3D> cellGridsByLod, int requestedThreadCount) {
-        Map<Integer, PartialLodBoundaryData> result = new HashMap<>();
+        Map<Integer, PartialLodBoundaryData> result = new LinkedHashMap<>();
 
         if (sources == null || sources.isEmpty() || cellGridsByLod == null || cellGridsByLod.isEmpty()) {
             return result;
@@ -488,14 +488,15 @@ public class CutAndScissor {
 
         ExecutorService executor = Executors.newFixedThreadPool(realThreadCount);
 
-        CompletionService<BoundaryTaskResult> completionService = new ExecutorCompletionService<>(executor);
+        // merged in submission order: the anchors are accumulated sums, so the order changes the result
+        List<Future<BoundaryTaskResult>> futures = new ArrayList<>();
 
         int sourcesCount = sources.size();
         int currSource = 0;
         for (BoundaryTaskSource source : sources) {
             currSource ++;
             log.info("processing boundary-anchors data files: "+ currSource + " / " + sourcesCount);
-            completionService.submit(() -> processBoundaryDataFile(source, cellGridsByLod));
+            futures.add(executor.submit(() -> processBoundaryDataFile(source, cellGridsByLod)));
         }
 
         executor.shutdown();
@@ -503,9 +504,7 @@ public class CutAndScissor {
         try {
             for (int i = 0; i < sources.size(); i++) {
 
-                Future<BoundaryTaskResult> future = completionService.take();
-
-                BoundaryTaskResult taskResult = future.get();
+                BoundaryTaskResult taskResult = futures.get(i).get();
 
                 if (taskResult != null) {
                     mergePartialBoundaryDataByLod(result, taskResult.partialDataByLod());
@@ -536,7 +535,7 @@ public class CutAndScissor {
     }
 
     private BoundaryTaskResult processBoundaryDataFile(BoundaryTaskSource source, Map<Integer, CellGrid3D> cellGridsByLod) {
-        Map<Integer, PartialLodBoundaryData> partialDataByLod = new HashMap<>();
+        Map<Integer, PartialLodBoundaryData> partialDataByLod = new LinkedHashMap<>();
 
         Path path = source.boundaryDataPath();
 
@@ -605,7 +604,7 @@ public class CutAndScissor {
     }
 
     private Map<Integer, LodBoundaryAnchors> buildBoundaryAnchorsByLod(Map<Integer, CellGrid3D> cellGridsByLod, Map<Integer, PartialLodBoundaryData> boundaryDataByLod) {
-        Map<Integer, LodBoundaryAnchors> result = new HashMap<>();
+        Map<Integer, LodBoundaryAnchors> result = new LinkedHashMap<>();
 
         if (cellGridsByLod == null || cellGridsByLod.isEmpty()) {
             return result;
@@ -750,7 +749,7 @@ public class CutAndScissor {
     private CutTaskResult processSingleTile(TileInfo tileInfo, int sourceTileId, Node rootNode, int projectMaxDepthIdx, Path boundaryDataDirectory) {
         int initialLod = Math.min(7, projectMaxDepthIdx);
         BoundingVolume rootBoundingVolumeCopy = new BoundingVolume(rootNode.getBoundingVolume());
-        Map<Integer, List<TileInfo>> localResults = new HashMap<>();
+        Map<Integer, List<TileInfo>> localResults = new LinkedHashMap<>();
         Vector3d scenePositionRelToCellGrid = calculateScenePositionRelToCellGrid(tileInfo, rootNode);
         Path boundaryDataPath = boundaryDataDirectory.resolve(UUID.randomUUID() + ".cas2");
 
@@ -1354,9 +1353,9 @@ public class CutAndScissor {
 
     private static final class PartialLodBoundaryData {
 
-        private final Map<Vector3i, CuttingAccumulator> cuttingByCell = new HashMap<>();
+        private final Map<Vector3i, CuttingAccumulator> cuttingByCell = new LinkedHashMap<>();
 
-        private final Map<Vector3i, FrontierAccumulator> frontierByCell = new HashMap<>();
+        private final Map<Vector3i, FrontierAccumulator> frontierByCell = new LinkedHashMap<>();
 
         private void clear() {
             cuttingByCell.clear();

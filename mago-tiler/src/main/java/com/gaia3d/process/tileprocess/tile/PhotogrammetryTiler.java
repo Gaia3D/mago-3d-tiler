@@ -54,6 +54,7 @@ import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
@@ -66,7 +67,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
     public final GlobalOptions globalOptions = GlobalOptions.getInstance();
     public int projectMaxDepthIdx = -1;
-    public Map<Integer, List<TileInfo>> mapLodToTileInfos = new HashMap<>();
+    public Map<Integer, List<TileInfo>> mapLodToTileInfos = new LinkedHashMap<>();
 
     protected static double depthToZ01(
             float depth,
@@ -127,7 +128,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
      * The nodes are returned sorted by node code so that the processing order does not depend on hashing.
      */
     private Map<Node, List<TileInfo>> mapTileInfosToNodesByCenter(List<TileInfo> tileInfos, Node rootNode, int nodeDepth) {
-        Map<Node, List<TileInfo>> nodeTileInfosMap = new HashMap<>();
+        Map<Node, List<TileInfo>> nodeTileInfosMap = new LinkedHashMap<>();
         List<Node> intersectedNodes = new ArrayList<>();
         for (TileInfo tileInfo : tileInfos) {
             GaiaBoundingBox cartographicBBox = tileInfo.getCartographicBBox();
@@ -300,7 +301,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         }
         GlobalBoundaryAnchors globalBoundaryAnchors = reMeshParams.getGlobalBoundaryAnchors();
 
-        Map<Node, List<TileInfo>> nodeTileInfosMap = new HashMap<>();
+        Map<Node, List<TileInfo>> nodeTileInfosMap = new LinkedHashMap<>();
         for (TileInfo tileInfo : tileInfos) {
             GaiaBoundingBox cartographicBBox = tileInfo.getCartographicBBox();
             if (cartographicBBox == null) {
@@ -744,7 +745,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
     protected Map<Long, List<Vector3d>> buildAnchorsByXYCell(
             GlobalBoundaryAnchors globalBoundaryAnchors
     ) {
-        Map<Long, List<Vector3d>> result = new HashMap<>();
+        Map<Long, List<Vector3d>> result = new LinkedHashMap<>();
 
         if (globalBoundaryAnchors == null ||
                 globalBoundaryAnchors.lockedAveragePositions == null) {
@@ -919,7 +920,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         // current depth.
         GaiaBoundingBox rootNodeBBoxLC = root.calculateLocalBoundingBox();
         int currDepth = projectMaxDepthIdx - lod;
-        Map<Node, List<TileInfo>> nodeTileInfoMap = new HashMap<>();
+        Map<Node, List<TileInfo>> nodeTileInfoMap = new LinkedHashMap<>();
         CutAndScissor cutAndScissor = new CutAndScissor(getStageThreadCount());
         CutAndScissor.CutAndScissorResult cutScissorResult = cutAndScissor.apply(tileInfosCopy, root, projectMaxDepthIdx, rootNodeBBoxLC);
         mapLodToTileInfos = cutScissorResult.tileInfosByLod();
@@ -1177,7 +1178,7 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
          * assign each TileInfo to its nodes.
          */
         Map<Node, List<TileInfo>> nodeTileInfosMap =
-                new IdentityHashMap<>();
+                new LinkedHashMap<>();
 
         List<Node> intersectedNodes =
                 new ArrayList<>();
@@ -1930,6 +1931,8 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         GaiaAttribute gaiaAttribute = gaiaScene.getAttribute();
         String nodeCode = node.getNodeCode();
         gaiaAttribute.setNodeName(nodeCode);
+        // named after the node instead of random, so the same input writes the same metadata
+        gaiaAttribute.setIdentifier(UUID.nameUUIDFromBytes(nodeCode.getBytes(StandardCharsets.UTF_8)));
 
         // Set samplers for photorealistic-mesh type 3d-tiles.*********************************************
         int GL_CLAMP_TO_EDGE = 33071;

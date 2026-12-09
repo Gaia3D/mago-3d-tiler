@@ -99,15 +99,17 @@ public class TilingPipeline implements Pipeline {
 
     private void executePreProcesses(FileLoader fileLoader) throws InterruptedException {
         log.info("[Pre] Start the pre-processing.");
-        tileInfos = Collections.synchronizedList(new ArrayList<>());
-
         ExecutorService executorService = Executors.newFixedThreadPool(globalOptions.getMultiThreadCount());
         List<Runnable> tasks = new ArrayList<>();
         int fileCount = fileList.size();
+        // one slot per file, joined in file order afterwards, so the tile order does not depend on thread timing
+        List<List<TileInfo>> tileInfosByFile = new ArrayList<>(Collections.nCopies(fileCount, null));
         AtomicLong nodeCount = new AtomicLong(0);
         for (int count = 0; count < fileCount; count++) {
             File file = fileList.get(count);
             int finalCount = count;
+            List<TileInfo> fileTileInfos = new ArrayList<>();
+            tileInfosByFile.set(count, fileTileInfos);
             Runnable callableTask = () -> {
                 try {
                     List<TileInfo> loadedTileInfos = fileLoader.loadTileInfo(file);
@@ -135,7 +137,7 @@ public class TilingPipeline implements Pipeline {
                             for (PreProcess preProcessors : preProcesses) {
                                 preProcessors.run(tileInfo);
                             }
-                            tileInfos.add(tileInfo);
+                            fileTileInfos.add(tileInfo);
                         }
                     }
                 } catch (RuntimeException e) {
@@ -145,6 +147,8 @@ public class TilingPipeline implements Pipeline {
             tasks.add(callableTask);
         }
         executeThread(executorService, tasks);
+        tileInfos = new ArrayList<>();
+        tileInfosByFile.forEach(tileInfos::addAll);
 
         log.info("[Pre] Total Node Count {}", nodeCount);
         log.info("[Pre] End the pre-processing.");

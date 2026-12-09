@@ -137,16 +137,17 @@ public class HDRCorrectorByTriangles {
         log.info("HDR analyzing {} scenes using {} threads", tileInfos.size(), realThreadCount);
 
         ExecutorService executor = Executors.newFixedThreadPool(realThreadCount, new NamedThreadFactory("hdr-analysis"));
-        CompletionService<TextureAnalysisResult> completionService = new ExecutorCompletionService<>(executor);
+        // merged in submission order: the statistics are floating-point sums, so the order changes the correction
+        List<Future<TextureAnalysisResult>> futures = new ArrayList<>();
         for (TileInfo tileInfo : tileInfos) {
-            completionService.submit(() -> analyzeSingleTile(tileInfo));
+            futures.add(executor.submit(() -> analyzeSingleTile(tileInfo)));
         }
         executor.shutdown();
 
         Set<String> analyzedTexturePaths = new LinkedHashSet<>();
         try {
             for (int i = 0; i < tileInfos.size(); i++) {
-                TextureAnalysisResult result = completionService.take().get();
+                TextureAnalysisResult result = futures.get(i).get();
                 if (result != null) {
                     globalManager.mergeFrom(result.manager());
                     analyzedTexturePaths.addAll(result.texturePaths());

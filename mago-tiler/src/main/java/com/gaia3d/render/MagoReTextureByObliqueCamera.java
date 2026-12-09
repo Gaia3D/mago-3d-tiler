@@ -70,9 +70,9 @@ public class MagoReTextureByObliqueCamera {
 
     public void integralReMeshByObliqueCamera(List<SceneInfo> sceneInfos, List<HalfEdgeScene> resultHalfEdgeScenes, ReMeshParameters reMeshParams, GaiaBoundingBox nodeBBox, Matrix4d nodeTMatrix, int maxScreenSize, String outputPathString, String nodeName, int lod, Node node) {
         // Note: There are only one scene in the scene list
-        Map<CameraDirectionType, GaiaBoundingBox> mapCameraDirectionTypeBBox = new HashMap<>();
-        Map<CameraDirectionType, Matrix4d> mapCameraDirectionTypeModelViewMatrix = new HashMap<>();
-        Map<CameraDirectionType, Projection> mapCameraDirectionTypeProjection = new HashMap<>();
+        Map<CameraDirectionType, GaiaBoundingBox> mapCameraDirectionTypeBBox = new LinkedHashMap<>();
+        Map<CameraDirectionType, Matrix4d> mapCameraDirectionTypeModelViewMatrix = new LinkedHashMap<>();
+        Map<CameraDirectionType, Projection> mapCameraDirectionTypeProjection = new LinkedHashMap<>();
 
         double screenPixelsForMeter = 20;
         double nodeBBoxMaxSize = nodeBBox.getMaxSize();
@@ -106,7 +106,7 @@ public class MagoReTextureByObliqueCamera {
         int counter = 0;
         int faceIdAvailable = 0;
 
-        Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapClassificationCamDirTypeFacesList = new HashMap<>();
+        Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapClassificationCamDirTypeFacesList = new LinkedHashMap<>();
 
         Vector3i nodeMinCellIndex = new Vector3i(Integer.MAX_VALUE, Integer.MAX_VALUE, Integer.MAX_VALUE);
         Vector3i nodeMaxCellIndex = new Vector3i(Integer.MIN_VALUE, Integer.MIN_VALUE, Integer.MIN_VALUE);
@@ -419,9 +419,9 @@ public class MagoReTextureByObliqueCamera {
 
     public void integralDecimateByObliqueCamera(List<SceneInfo> sceneInfos, List<HalfEdgeScene> resultHalfEdgeScenes, DecimateParameters decimateParameters, ReMeshParameters reMeshParams, GaiaBoundingBox nodeBBox, Matrix4d nodeTMatrix, int maxScreenSize, String outputPathString, String nodeName, int lod) {
         // Note: There are only one scene in the scene list
-        Map<CameraDirectionType, GaiaBoundingBox> mapCameraDirectionTypeBBox = new HashMap<>();
-        Map<CameraDirectionType, Matrix4d> mapCameraDirectionTypeModelViewMatrix = new HashMap<>();
-        Map<CameraDirectionType, Projection> mapCameraDirectionTypeProjection = new HashMap<>();
+        Map<CameraDirectionType, GaiaBoundingBox> mapCameraDirectionTypeBBox = new LinkedHashMap<>();
+        Map<CameraDirectionType, Matrix4d> mapCameraDirectionTypeModelViewMatrix = new LinkedHashMap<>();
+        Map<CameraDirectionType, Projection> mapCameraDirectionTypeProjection = new LinkedHashMap<>();
 
         double screenPixelsForMeter = 20;
         double nodeBBoxMaxSize = nodeBBox.getMaxSize();
@@ -456,7 +456,7 @@ public class MagoReTextureByObliqueCamera {
         int counter = 0;
         int faceIdAvailable = 0;
 
-        Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapClassificationCamDirTypeFacesList = new HashMap<>();
+        Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapClassificationCamDirTypeFacesList = new LinkedHashMap<>();
 
         GaiaSceneCleaner cleaner = new GaiaSceneCleaner();
         GaiaWeldOptions weldOptions = GaiaWeldOptions.builder().error(weldError).checkTexCoord(false).checkNormal(false).checkColor(false).checkBatchId(false).build();
@@ -917,7 +917,7 @@ public class MagoReTextureByObliqueCamera {
         List<HalfEdgeSurface> surfaces = halfEdgeSceneMaster.extractSurfaces(null);
 
         TextureAtlasManager texAtlasManager = new TextureAtlasManager();
-        Map<Integer, List<HalfEdgeFace>> facesClassificationMap = new HashMap<>();
+        Map<Integer, List<HalfEdgeFace>> facesClassificationMap = new LinkedHashMap<>();
         int surfacesCount = surfaces.size();
         for (int i = 0; i < surfacesCount; i++) {
             HalfEdgeSurface surface = surfaces.get(i);
@@ -978,7 +978,7 @@ public class MagoReTextureByObliqueCamera {
 
         // Solve CameraDirectionType for each face.***
         Map<GaiaFace, CameraDirectionType> mapFaceToBestCameraDirectionType = visibilityManager.solveCameraDirectionTypeToFaces(gaiaPrimitives);
-        Map<Integer, CameraDirectionType> mapFaceIdToBestCameraDirectionType = new HashMap<>();
+        Map<Integer, CameraDirectionType> mapFaceIdToBestCameraDirectionType = new LinkedHashMap<>();
         for (GaiaFace gaiaFace : mapFaceToBestCameraDirectionType.keySet()) {
             int faceId = gaiaFace.getId();
             CameraDirectionType cameraDirectionType = mapFaceToBestCameraDirectionType.get(gaiaFace);
@@ -996,7 +996,7 @@ public class MagoReTextureByObliqueCamera {
         halfEdgeSceneMaster.splitFacesByBestObliqueCameraDirectionToProject();
 
         // now, for each classifyId - CameraDirectionType, calculate the texCoords
-        Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapFaceGroupByClassifyIdAndObliqueCamDirType = new HashMap<>();
+        Map<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> mapFaceGroupByClassifyIdAndObliqueCamDirType = new LinkedHashMap<>();
         List<HalfEdgeSurface> halfEdgeSurfaces = halfEdgeSceneMaster.extractSurfaces(null);
         for (HalfEdgeSurface halfEdgeSurface : halfEdgeSurfaces) {
             halfEdgeSurface.getMapClassifyIdToCameraDirectionTypeToFaces(mapFaceGroupByClassifyIdAndObliqueCamDirType);
@@ -1015,7 +1015,7 @@ public class MagoReTextureByObliqueCamera {
 
         List<HalfEdgeVertex> verticesOfFaces = new ArrayList<>();
         List<HalfEdge> memSaveEdges = new ArrayList<>();
-        Map<HalfEdgeVertex, HalfEdgeVertex> visitedVerticesMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> visitedVerticesMap = new LinkedHashMap<>();
         double texCoordError = 1e-4; // clamp error.
         for (Map.Entry<Integer, Map<CameraDirectionType, List<HalfEdgeFace>>> entry : mapFaceGroupByClassifyIdAndObliqueCamDirType.entrySet()) {
             int classifyId = entry.getKey();
@@ -1122,7 +1122,7 @@ public class MagoReTextureByObliqueCamera {
         // finally make material with texture for the halfEdgeScene
         GaiaMaterial material = new GaiaMaterial();
         material.setName("atlasTexturesMaterial");
-        Map<TextureType, List<GaiaTexture>> textures = new HashMap<>();
+        Map<TextureType, List<GaiaTexture>> textures = new LinkedHashMap<>();
         List<GaiaTexture> atlasTextures = new ArrayList<>();
         atlasTextures.add(atlasTexture);
         textures.put(TextureType.DIFFUSE, atlasTextures);
