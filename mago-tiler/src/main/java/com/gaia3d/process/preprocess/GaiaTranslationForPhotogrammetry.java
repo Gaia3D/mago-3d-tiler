@@ -143,8 +143,9 @@ public class GaiaTranslationForPhotogrammetry implements PreProcess {
                         if (vertices != null && !vertices.isEmpty()) {
                             for (GaiaVertex vertex : vertices) {
                                 Vector3d pos = new Vector3d(vertex.getPosition());
-                                pos.add(offset);
-                                transformMatrix.transformPosition(pos); // CRS coords
+                                // the offsets are CRS east/north/up, so they go on after the node (up-axis) transform, as in getPosition
+                                transformMatrix.transformPosition(pos);
+                                pos.add(offset); // CRS coords
 
                                 // calculate the geoCoords of the "pos"
                                 ProjCoordinate vertexSource = new ProjCoordinate(pos.x, pos.y, pos.z);
