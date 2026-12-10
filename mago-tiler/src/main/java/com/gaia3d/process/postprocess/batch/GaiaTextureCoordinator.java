@@ -115,7 +115,7 @@ public class GaiaTextureCoordinator {
 
         // pack once at the planned size, then shrink the sources so the packed atlas fits the LOD cap; the full-size
         // atlas is never allocated and each source is resampled only once
-        int atlasMaxSize = getBatchAtlasMaxSize(lod);
+        int atlasMaxSize = getBatchAtlasMaxSize(lod, globalOptions.getMaxTileTextureSize());
         int[] sourceWidths = splitImages.stream().mapToInt(splitImage -> (int) splitImage.getOriginBoundary().getWidth()).toArray();
         int[] sourceHeights = splitImages.stream().mapToInt(splitImage -> (int) splitImage.getOriginBoundary().getHeight()).toArray();
         int[] widths = sourceWidths;
@@ -472,7 +472,9 @@ public class GaiaTextureCoordinator {
         List<GaiaBatchImage> planned = materials.stream().map(material -> getPlannedImage(material, lod, false)).toList();
         int[] widths = planned.stream().mapToInt(image -> (int) image.getOriginBoundary().getWidth()).toArray();
         int[] heights = planned.stream().mapToInt(image -> (int) image.getOriginBoundary().getHeight()).toArray();
-        List<List<Integer>> groups = groupForAtlases(widths, heights, getBatchAtlasMaxSize(lod), GlobalConstants.DEFAULT_BATCH_ATLAS_MAX_COUNT);
+        int tileMaxSize = globalOptions.getMaxTileTextureSize();
+        int atlasMaxSize = getBatchAtlasMaxSize(lod, tileMaxSize);
+        List<List<Integer>> groups = groupForAtlases(widths, heights, atlasMaxSize, getBatchAtlasMaxCount(atlasMaxSize, tileMaxSize));
         return groups.stream().map(group -> group.stream().map(materials::get).toList()).toList();
     }
 
@@ -577,8 +579,21 @@ public class GaiaTextureCoordinator {
         return Math.min(uvArea, 1.0) * width * height / surfaceArea;
     }
 
-    static int getBatchAtlasMaxSize(LevelOfDetail lod) {
-        return lod.getLevel() <= 0 ? GlobalConstants.DEFAULT_BATCH_ATLAS_LOD0_MAX_TEXTURE_SIZE : GlobalConstants.DEFAULT_BATCH_ATLAS_MAX_TEXTURE_SIZE;
+    /**
+     * Side of one atlas: the LOD cap, but never larger than the tile texture budget.
+     */
+    static int getBatchAtlasMaxSize(LevelOfDetail lod, int tileMaxSize) {
+        int lodMaxSize = lod.getLevel() <= 0 ? GlobalConstants.DEFAULT_BATCH_ATLAS_LOD0_MAX_TEXTURE_SIZE : GlobalConstants.DEFAULT_BATCH_ATLAS_MAX_TEXTURE_SIZE;
+        return Math.min(lodMaxSize, tileMaxSize);
+    }
+
+    /**
+     * Atlases one tile may hold: as many full atlases as the tile texture budget pays for, at least one.
+     */
+    static int getBatchAtlasMaxCount(int atlasMaxSize, int tileMaxSize) {
+        long budget = (long) tileMaxSize * tileMaxSize;
+        long atlas = (long) atlasMaxSize * atlasMaxSize;
+        return (int) Math.max(1, Math.min(GlobalConstants.DEFAULT_BATCH_ATLAS_MAX_COUNT, budget / atlas));
     }
 
     /**
