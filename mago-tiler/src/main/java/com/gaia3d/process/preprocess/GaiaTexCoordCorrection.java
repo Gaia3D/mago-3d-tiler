@@ -10,9 +10,11 @@ import org.joml.Vector2d;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 public class GaiaTexCoordCorrection implements PreProcess {
 
@@ -60,16 +62,24 @@ public class GaiaTexCoordCorrection implements PreProcess {
         return FormatType.requireFromExtension(extension);
     }
 
-    private boolean isInvertTexCoordsYAxis(FormatType formatType) {
-        // formatType == FormatType.FBX || (it seems that this is not necessary)
-        return formatType == FormatType.MAX_3DS || formatType == FormatType.FBX || formatType == FormatType.COLLADA || formatType == FormatType.OBJ || formatType == FormatType.GLTF || formatType == FormatType.GLB;
+    /**
+     * Texture coordinates with the origin at the lower left (Assimp imports and CityGML) are turned to the glTF origin at the upper left.
+     */
+    static boolean isInvertTexCoordsYAxis(FormatType formatType) {
+        return LOWER_LEFT_TEXCOORD_FORMATS.contains(formatType);
     }
+
+    private static final Set<FormatType> LOWER_LEFT_TEXCOORD_FORMATS = EnumSet.of(
+            FormatType.MAX_3DS, FormatType.MAX_ASE, FormatType.FBX, FormatType.COLLADA, FormatType.OBJ, FormatType.GLTF, FormatType.GLB,
+            FormatType.T3MF, FormatType.PLY, FormatType.X3D, FormatType.MODO, FormatType.LWO, FormatType.LWS, FormatType.CITYGML);
 
     private void invertTexCoordsYAxis(GaiaPrimitive primitive) {
         List<GaiaVertex> vertices = primitive.getVertices();
         for (GaiaVertex vertex : vertices) {
             Vector2d texCoord = vertex.getTexcoords();
-            texCoord.y = 1.0 - texCoord.y;
+            if (texCoord != null) {
+                texCoord.y = 1.0 - texCoord.y;
+            }
         }
     }
 
