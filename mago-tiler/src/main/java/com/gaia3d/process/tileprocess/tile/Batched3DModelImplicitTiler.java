@@ -33,6 +33,10 @@ public class Batched3DModelImplicitTiler extends AbstractImplicitModelTiler {
             if (!hasContent(tileInfos, cellBoundingBox, depth)) {
                 return List.of();
             }
+            if (!canSplit) {
+                // the last tile of a branch shows every object left, also the ones below the LOD size
+                return tileInfos;
+            }
             int lodError = lodForDepth(depth).getGeometricErrorBlock();
             return tileInfos.stream().filter(tileInfo -> tileInfo.getBoundingBox().getLongestDistance() >= lodError).toList();
         }

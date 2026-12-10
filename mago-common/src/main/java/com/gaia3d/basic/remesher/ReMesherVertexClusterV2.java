@@ -8,6 +8,7 @@ import org.joml.Vector3d;
 import org.joml.Vector3i;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -230,7 +231,7 @@ public class ReMesherVertexClusterV2 {
         //    Guardamos índices viejos, no GaiaVertex, para ahorrar memoria y facilitar
         //    oldIndex -> newIndex.
         //**************************************************************************
-        Map<Vector3i, List<Integer>> interiorCellToOldIndices = new HashMap<>();
+        Map<Vector3i, List<Integer>> interiorCellToOldIndices = new LinkedHashMap<>();
 
         int frontierOriginalVertices = 0;
         int interiorOriginalVertices = 0;
@@ -267,10 +268,10 @@ public class ReMesherVertexClusterV2 {
         //**************************************************************************
         // 3) Crear oldIndex -> newIndex.
         //**************************************************************************
-        Map<Integer, Integer> oldIndexToNewIndex = new HashMap<>();
+        Map<Integer, Integer> oldIndexToNewIndex = new LinkedHashMap<>();
 
-        Map<Vector3i, Integer> cellToNewInteriorIndex = new HashMap<>();
-        Map<Vector3i, Integer> cellToNewFrontierIndex = new HashMap<>();
+        Map<Vector3i, Integer> cellToNewInteriorIndex = new LinkedHashMap<>();
+        Map<Vector3i, Integer> cellToNewFrontierIndex = new LinkedHashMap<>();
 
         int createdInteriorVertices = 0;
         int createdFrontierVertices = 0;
@@ -396,7 +397,7 @@ public class ReMesherVertexClusterV2 {
             List<GaiaVertex> vertices,
             Map<Vector3i, List<Integer>> interiorCellToOldIndices) {
 
-        Map<Vector3i, Vector3d> result = new HashMap<>();
+        Map<Vector3i, Vector3d> result = new LinkedHashMap<>();
 
         if (vertices == null || interiorCellToOldIndices == null || interiorCellToOldIndices.isEmpty()) {
             return result;

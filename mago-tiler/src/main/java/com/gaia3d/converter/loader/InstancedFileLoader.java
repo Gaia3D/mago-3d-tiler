@@ -137,19 +137,11 @@ public class InstancedFileLoader implements FileLoader {
             List<TileTransformInfo> tileTransformInfos = attributeReader.readAll(file);
             if (tileTransformInfos != null) {
                 for (TileTransformInfo tileTransformInfo : tileTransformInfos) {
-                    if (instanceFile == null || instanceScene == null) {
-                        instanceFile = new File(file.getParent(), tileTransformInfo.getHref());
-                        List<GaiaScene> scenes = loadScene(instanceFile);
-                        for (GaiaScene scene : scenes) {
-                            if (instanceScene == null) {
-                                instanceScene = scene;
-                            }
-                        }
-                    }
+                    GaiaScene kmlInstanceScene = getKmlInstanceScene(KmlModelFile.resolve(file, tileTransformInfo.getHref()));
                     TileInfo tileInfo = TileInfo.builder()
                             .isI3dm(true)
                             .tileTransformInfo(tileTransformInfo)
-                            .scene(instanceScene)
+                            .scene(kmlInstanceScene)
                             .outputPath(outputPath)
                             .build();
                     tileInfos.add(tileInfo);
@@ -174,7 +166,28 @@ public class InstancedFileLoader implements FileLoader {
         return tileInfos;
     }
 
-    private void ensureInstanceScene(File file, FormatType formatType) {
+    /**
+     * Every instance of a tile is drawn with one model, so all KML placemarks of a run must point at the same model.
+     */
+    private synchronized GaiaScene getKmlInstanceScene(File modelFile) {
+        if (instanceScene == null) {
+            instanceFile = modelFile;
+            for (GaiaScene scene : loadScene(modelFile)) {
+                if (instanceScene == null) {
+                    instanceScene = scene;
+                }
+            }
+            if (instanceScene == null) {
+                throw new RuntimeException("Failed to load instanced scene: " + modelFile.getAbsolutePath());
+            }
+        } else if (!instanceFile.getAbsoluteFile().toPath().normalize().equals(modelFile.getAbsoluteFile().toPath().normalize())) {
+            throw new IllegalArgumentException("KML placemarks point at different models (" + instanceFile.getName() + ", " + modelFile.getName()
+                    + "). One model per run is supported; convert each model's placemarks separately.");
+        }
+        return instanceScene;
+    }
+
+    private synchronized void ensureInstanceScene(File file, FormatType formatType) {
         if (instanceScene != null) {
             return;
         }

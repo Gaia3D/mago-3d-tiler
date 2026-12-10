@@ -142,7 +142,7 @@ public class GeometryOnlyReMesherByOctree {
         int normalCount = 0;
         int vertexCount = 0;
 
-        Set<Integer> usedIndices = new HashSet<>();
+        Set<Integer> usedIndices = new LinkedHashSet<>();
 
         for (GeometryContent faceData : faceDataList) {
             GaiaFaceContent faceContent = (GaiaFaceContent) faceData;
@@ -341,7 +341,7 @@ public class GeometryOnlyReMesherByOctree {
 
     private List<GeometryContent> getContentsOfParent(GaiaOctree<GeometryContent> octree) {
         List<GeometryContent> result = new ArrayList<>();
-        Set<GeometryContent> used = new HashSet<>();
+        Set<GeometryContent> used = new LinkedHashSet<>();
 
         if (octree == null) {
             return result;
@@ -435,10 +435,10 @@ public class GeometryOnlyReMesherByOctree {
 
         List<GaiaOctree<GeometryContent>> octreesWithContent = octreeFaces.extractOctreesWithContents();
 
-        Set<GaiaVertex> verticesToReMesh = new HashSet<>();
+        Set<GaiaVertex> verticesToReMesh = new LinkedHashSet<>();
 
         List<GaiaVertex> verticesToTestShape = new ArrayList<>();
-        Set<Integer> shapeVertexIndices = new HashSet<>();
+        Set<Integer> shapeVertexIndices = new LinkedHashSet<>();
 
         for (GaiaOctree<GeometryContent> octree : octreesWithContent) {
             GaiaOctreeFaces octFaces = (GaiaOctreeFaces) octree;
@@ -582,10 +582,10 @@ public class GeometryOnlyReMesherByOctree {
 
         List<GaiaOctree<GeometryContent>> octreesWithContent = octreeFaces.extractOctreesWithContents();
 
-        Set<GaiaVertex> verticesToReMesh = new HashSet<>();
+        Set<GaiaVertex> verticesToReMesh = new LinkedHashSet<>();
 
         List<GaiaVertex> verticesToTestShape = new ArrayList<>();
-        Set<Integer> shapeVertexIndices = new HashSet<>();
+        Set<Integer> shapeVertexIndices = new LinkedHashSet<>();
 
         for (GaiaOctree<GeometryContent> octree : octreesWithContent) {
             GaiaOctreeFaces octFaces = (GaiaOctreeFaces) octree;

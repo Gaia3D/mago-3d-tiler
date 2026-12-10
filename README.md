@@ -49,19 +49,19 @@ docker run --rm -v "/workspace:/workspace" gaia3d/mago-3d-tiler -input /workspac
 ```
 #### running with Draco / KTX2 compression:
 ```bash
-docker pull gaia3d/mago-3d-tiler:1.17.1
+docker pull gaia3d/mago-3d-tiler:1.18.0
 
 docker run --rm -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 \
   -e "JAVA_TOOL_OPTIONS=-Xmx20g -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8" \
   -v "/workspace:/workspace" \
-  gaia3d/mago-3d-tiler:1.17.1 \
+  gaia3d/mago-3d-tiler:1.18.0 \
   -i "/workspace/obj-buildings" \
   -o "/workspace/obj-buildings-tiles" \
   -t /tmp/mago -it obj -r -c 5186 \
   -mcp draco -tcp ktx2 -ul \
   -l "/workspace/obj-buildings-tiles/tiler.log"
 ```
-- `-mcp draco` : Draco geometry compression (`KHR_draco_mesh_compression`), batched models only
+- `-mcp draco` : Draco geometry compression (`KHR_draco_mesh_compression`), batched and instanced models
 - `-tcp ktx2` : KTX2 textures (`KHR_texture_basisu`), about 1/8 of the GPU memory; conversion takes longer
 - `-ul` : unlit materials (`KHR_materials_unlit`)
 
@@ -96,6 +96,8 @@ Usage: command options
  -q, --quiet                           Quiet mode/Silent mode
  -lt, --leaveTemp                      Leave temporary files
  -m, --merge                           Merge tileset.json files
+ -mc, --multiThreadCount <arg>         Set the thread count for pre/post-processing and the photogrammetry stages
+                                       (default: half of the CPU cores, at most 3)
  -i, --input <arg>                     [Required] Input directory path
  -o, --output <arg>                    [Required] Output directory path
  -t, --temp <arg>                      Temporary directory path
@@ -112,7 +114,7 @@ Usage: command options
                                        (default: {OUTPUT}/instance.dae)
  -mcp, --meshCompression <arg>         Mesh compression of glTF content
                                        (default: none)(options: none, quantize, draco)
-                                       (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched models)
+                                       (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched and instanced models)
  -tcp, --textureCompression <arg>      Texture compression of glTF content
                                        (default: none)(options: none, ktx2)
                                        (none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via "KHR_texture_basisu", about 1/8 of the GPU memory)
@@ -163,6 +165,7 @@ Usage: command options
  -sh, --skirtHeight <arg>              [GISVector][Extrusion] Set Building Skirt height
                                        (default: 4.0)(units: meters)
  -pg, --photogrammetry                 [Experimental] Generate b3dm with the compatibility-focused photogrammetry pipeline.
+ -hdr, --highDynamicRange              [Experimental] Photogrammetry: balance texture exposure (HDR correction) before tiling.
  -sbn, --splitByNode                   [Experimental] Split tiles by nodes of scene.
  -cc, --curvatureCorrection            [Experimental] Apply curvature correction for ellipsoid surface.
  -urt, --updateRootTransform <arg>     [Experimental] Add 16 comma-separated transform values to the root node of tileset.json.
@@ -170,7 +173,6 @@ Usage: command options
                                        (default: explicit)(options: explicit, implicit)
  -isl, --implicitSubtreeLevels <arg>   [Experimental] Implicit tiling subtree levels
                                        (default: 4)
- -mc, --multiThreadCount <arg>         [Deprecated] set thread count
  -glb, --glb                           [Deprecated] Create glb file with B3DM.
  -igtx, --ignoreTextures               [Deprecated] Ignore diffuse textures.
  -qt, --quantize                       [Deprecated] Same as '--meshCompression quantize'.

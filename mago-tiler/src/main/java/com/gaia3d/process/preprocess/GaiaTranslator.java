@@ -1,36 +1,31 @@
 package com.gaia3d.process.preprocess;
 
-import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.basic.model.GaiaNode;
 import com.gaia3d.basic.model.GaiaScene;
+import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
-import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
-import com.gaia3d.terrain.TerrainHeightProvider;
+import com.gaia3d.terrain.HeightReference;
 import lombok.extern.slf4j.Slf4j;
-import org.geotools.api.geometry.Position;
-import org.geotools.coverage.grid.GridCoverage2D;
-import org.geotools.geometry.Position2D;
-import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
 import java.util.List;
 
+/**
+ * Lifts each scene to the ground height (terrain plus geoid) at its placed position, or for KML to the height of its
+ * altitude mode ({@link HeightReference#placementHeight}), and applies
+ * {@code --xOffset/--yOffset/--zOffset} in the local frame where {@link GaiaCoordinateExtractor} has not
+ * already applied them in the source CRS.
+ */
 @Slf4j
 public class GaiaTranslator implements PreProcess {
-    private final TerrainHeightProvider terrainHeightProvider;
-    private final List<GridCoverage2D> geoids;
+    private final HeightReference heightReference;
     private GaiaScene recentScene = null;
 
-    public GaiaTranslator(List<GridCoverage2D> terrains, List<GridCoverage2D> geoids) {
-        this(new GeoTiffTerrainHeightProvider(terrains), geoids);
-    }
-
-    public GaiaTranslator(TerrainHeightProvider terrainHeightProvider, List<GridCoverage2D> geoids) {
-        this.terrainHeightProvider = terrainHeightProvider;
-        this.geoids = geoids;
+    public GaiaTranslator(HeightReference heightReference) {
+        this.heightReference = heightReference;
     }
 
     @Override
@@ -47,13 +42,20 @@ public class GaiaTranslator implements PreProcess {
         }
         recentScene = scene;
 
-        GaiaBoundingBox boundingBox = scene.updateBoundingBox();
-
         Vector3d floorCenter = tileTransformInfo.getPosition();
-        double terrainHeight = getTerrainHeightFromCartographic(floorCenter);
+        double groundHeight;
+        if (globalOptions.getInputFormat() == FormatType.KML) {
+            // the KML altitude stays in the position (GaiaRelocator), so only the rest of the placement height is added
+            groundHeight = heightReference.placementHeight(tileTransformInfo.getAltitudeMode(), floorCenter.x, floorCenter.y, floorCenter.z) - floorCenter.z;
+        } else {
+            groundHeight = heightReference.groundHeight(floorCenter.x, floorCenter.y);
+        }
 
+        Vector3d translation = new Vector3d(0.0d, 0.0d, groundHeight);
         Vector3d translateOffset = globalOptions.getTranslateOffset();
-        Vector3d translation = new Vector3d(translateOffset.x, translateOffset.y, terrainHeight + translateOffset.z);
+        if (translateOffset != null && !GaiaCoordinateExtractor.isOffsetAppliedInSourceCrs(globalOptions)) {
+            translation.add(translateOffset);
+        }
 
         List<GaiaNode> nodes = scene.getNodes();
         for (GaiaNode node : nodes) {
@@ -65,33 +67,5 @@ public class GaiaTranslator implements PreProcess {
 
         tileInfo.updateSceneInfo();
         return tileInfo;
-    }
-
-    private double getTerrainHeightFromCartographic(Vector3d cartographic) {
-        Vector3d center = new Vector3d(cartographic.x, cartographic.y, 0.0);
-        Position position = new Position2D(DefaultGeographicCRS.WGS84, center.x, center.y);
-        double resultHeight = terrainHeightProvider.sample(center.x, center.y).orElse(0.0d);
-
-        if (geoids != null && !geoids.isEmpty()) {
-            for (GridCoverage2D coverage : geoids) {
-                double[] geoidHeight = new double[1];
-                geoidHeight[0] = 0.0d;
-
-                try {
-                    coverage.evaluate(position, geoidHeight);
-                } catch (Exception e) {
-                    log.debug("[DEBUG] Failed to load geoid height. Out of range");
-                }
-
-                if (Double.isInfinite(geoidHeight[0])) {
-                    log.debug("[DEBUG] Failed to load geoid height. Infinite value encountered");
-                } else if (Double.isNaN(geoidHeight[0])) {
-                    log.debug("[DEBUG] Failed to load geoid height. NaN value encountered");
-                } else {
-                    resultHeight += geoidHeight[0];
-                }
-            }
-        }
-        return resultHeight;
     }
 }

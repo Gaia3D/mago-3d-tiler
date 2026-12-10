@@ -33,4 +33,33 @@ public class Tileset {
         }
         return contentInfos;
     }
+
+    /**
+     * Raises geometric errors where a child ends up above its parent (tilers adjust parents while building)
+     * and keeps the tileset error at least the root error.
+     */
+    public void normalizeGeometricError() {
+        if (root == null) {
+            return;
+        }
+        double rootError = raiseToChildren(root);
+        if (geometricError < rootError) {
+            log.debug("[Tile] Raise tileset geometric error {} -> {}", geometricError, rootError);
+            geometricError = rootError;
+        }
+    }
+
+    private static double raiseToChildren(Node node) {
+        double maxChildError = 0.0d;
+        List<Node> children = node.getChildren();
+        if (children != null) {
+            for (Node child : children) {
+                maxChildError = Math.max(maxChildError, raiseToChildren(child));
+            }
+        }
+        if (node.getGeometricError() < maxChildError) {
+            node.setGeometricError(maxChildError);
+        }
+        return node.getGeometricError();
+    }
 }

@@ -9,6 +9,7 @@ import org.joml.Vector2d;
 import org.joml.Vector3d;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -86,7 +87,7 @@ public class GaiaPrimitiveUtils {
 
     @Deprecated
     public static void getWeldableVertexMap(Map<GaiaVertex, GaiaVertex> mapVertexToVertexMaster, List<GaiaVertex> vertices, double error, boolean checkTexCoord, boolean checkNormal, boolean checkColor, boolean checkBatchId) {
-        Map<GaiaVertex, GaiaVertex> visitedMap = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> visitedMap = new LinkedHashMap<>();
         int verticesCount = vertices.size();
         for (int i = 0; i < verticesCount; i++) {
             GaiaVertex vertex = vertices.get(i);

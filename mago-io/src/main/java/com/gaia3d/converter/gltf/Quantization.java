@@ -62,6 +62,10 @@ public class Quantization {
         double rangeY = (maxY - minY);
         double rangeZ = (maxZ - minZ);
         double maxRange = Math.max(rangeX, Math.max(rangeY, rangeZ));
+        if (!(maxRange > 0)) {
+            // a single position (e.g. a one-point tile): any scale works, but 0 makes the node matrix singular
+            maxRange = 1.0;
+        }
 
         double offsetX = minX;
         double offsetY = minY;

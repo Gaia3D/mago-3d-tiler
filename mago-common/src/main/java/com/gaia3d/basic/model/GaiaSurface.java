@@ -43,7 +43,7 @@ public class GaiaSurface extends SurfaceStructure implements Serializable {
     }
 
     public Map<GaiaVertex, List<GaiaFace>> getMapVertexFaces(List<GaiaVertex> vertices) {
-        Map<GaiaVertex, List<GaiaFace>> mapVertexFaces = new HashMap<>();
+        Map<GaiaVertex, List<GaiaFace>> mapVertexFaces = new LinkedHashMap<>();
         for (GaiaFace face : faces) {
             int[] indices = face.getIndices();
             for (int index : indices) {
@@ -100,7 +100,7 @@ public class GaiaSurface extends SurfaceStructure implements Serializable {
                                             List<GaiaFace> resultFaces,
                                             Map<GaiaFace, GaiaFace> mapVisitedFaces) {
         boolean newFaceAdded = false;
-        Map<Integer, Integer> mapIndices = new HashMap<>();
+        Map<Integer, Integer> mapIndices = new LinkedHashMap<>();
 
         // make a map of indices
         for (GaiaFace face : masterFaces) {
@@ -149,7 +149,7 @@ public class GaiaSurface extends SurfaceStructure implements Serializable {
 
     public void getWeldedFaces(List<List<GaiaFace>> resultWeldedFaces) {
         List<GaiaFace> weldedFaces = new ArrayList<>();
-        Map<GaiaFace, GaiaFace> mapVisitedFaces = new HashMap<>();
+        Map<GaiaFace, GaiaFace> mapVisitedFaces = new LinkedHashMap<>();
         for (GaiaFace masterFace : faces) {
             if (mapVisitedFaces.containsKey(masterFace)) {
                 continue;
@@ -172,7 +172,7 @@ public class GaiaSurface extends SurfaceStructure implements Serializable {
     }
 
     public int deleteDegeneratedFaces(List<GaiaVertex> vertices) {
-        Set<GaiaFace> facesToDelete = new HashSet<>();
+        Set<GaiaFace> facesToDelete = new LinkedHashSet<>();
         for (GaiaFace face : faces) {
             if (face.isDegenerated(vertices)) {
                 facesToDelete.add(face);

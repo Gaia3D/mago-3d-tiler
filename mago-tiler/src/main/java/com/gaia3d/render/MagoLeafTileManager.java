@@ -25,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -195,14 +196,14 @@ public class MagoLeafTileManager {
             allFaces.addAll(faces);
         }
 
-        Map<GaiaFace, HalfEdgeFace> mapGaiaFaceToHalfEdgeFace = new HashMap<>();
+        Map<GaiaFace, HalfEdgeFace> mapGaiaFaceToHalfEdgeFace = new LinkedHashMap<>();
         GaiaScene resultGaiaScene = HalfEdgeUtils.gaiaSceneFromHalfEdgeFaces(allFaces, mapGaiaFaceToHalfEdgeFace);
         resultGaiaScene.setAttribute(gaiaAttribute);
 
         // make the material with the atlasTexture.
         GaiaMaterial material = new GaiaMaterial();
         material.setName("atlasTextureMaterial");
-        Map<TextureType, List<GaiaTexture>> textures = new HashMap<>();
+        Map<TextureType, List<GaiaTexture>> textures = new LinkedHashMap<>();
         List<GaiaTexture> atlasTextures = new ArrayList<>();
         atlasTextures.add(atlasTexture);
         textures.put(TextureType.DIFFUSE, atlasTextures);

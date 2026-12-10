@@ -30,6 +30,8 @@ public class GaiaFeatureTable {
     private ByteAddress normalUp;
     @JsonProperty("SCALE")
     private ByteAddress scale;
+    @JsonProperty("SCALE_NON_UNIFORM")
+    private ByteAddress scaleNonUniform;
 
     /* PointCloud */
     // POSITION = POSITION_QUANTIZED * QUANTIZED_VOLUME_SCALE / 65535.0 + QUANTIZED_VOLUME_OFFSET

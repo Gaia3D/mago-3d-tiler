@@ -1,10 +1,11 @@
 package com.gaia3d.basic.halfedge;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class UnionFind<T> {
-    private final Map<T, T> parent = new HashMap<>();
+    private final Map<T, T> parent = new LinkedHashMap<>();
 
     public void makeSet(T x) {
         parent.put(x, x);

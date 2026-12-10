@@ -11,6 +11,7 @@ import org.joml.Vector3d;
 
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -242,9 +243,9 @@ public class HalfEdgeCutter {
     private static HalfEdgeSurface createHalfEdgeSurfaceByFacesCopyCheckingClassifiedId(List<HalfEdgeFace> faces) {
         HalfEdgeSurface newSurface = new HalfEdgeSurface();
 
-        Map<HalfEdgeVertex, HalfEdgeVertex> vertexToNewVertexMap = new HashMap<>();
-        Map<HalfEdge, HalfEdge> edgeToNewEdgeMap = new HashMap<>();
-        Map<HalfEdgeFace, HalfEdgeFace> faceToNewFaceMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> vertexToNewVertexMap = new LinkedHashMap<>();
+        Map<HalfEdge, HalfEdge> edgeToNewEdgeMap = new LinkedHashMap<>();
+        Map<HalfEdgeFace, HalfEdgeFace> faceToNewFaceMap = new LinkedHashMap<>();
 
         List<HalfEdgeVertex> facesVertices = HalfEdgeUtils.getVerticesOfFaces(faces, null);
 
@@ -266,7 +267,7 @@ public class HalfEdgeCutter {
         }
 
         // copy edges
-        Map<HalfEdge, HalfEdge> mapOriginalToCloneHalfEdge = new HashMap<>();
+        Map<HalfEdge, HalfEdge> mapOriginalToCloneHalfEdge = new LinkedHashMap<>();
         List<HalfEdge> halfEdgesOfFaces = HalfEdgeUtils.getHalfEdgesOfFaces(faces, null);
         for (HalfEdge edge : halfEdgesOfFaces) {
             HalfEdge copyEdge = new HalfEdge();
@@ -338,7 +339,7 @@ public class HalfEdgeCutter {
     public static HalfEdgeSurface createHalfEdgeSurfaceByFacesCopy(List<HalfEdgeFace> faces,
                                                                    boolean checkClassifyId,
                                                                    boolean checkBestCameraDirectionType) {
-        Map<HalfEdgeVertex, HalfEdgeVertex> vertexToNewVertexMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> vertexToNewVertexMap = new LinkedHashMap<>();
 
         List<HalfEdgeVertex> facesVertices = HalfEdgeUtils.getVerticesOfFaces(faces, null);
 

@@ -24,14 +24,15 @@ public class GlobalConstants {
     public static final int DEFAULT_MAX_INSTANCE = 1024 * 64 * 2;
     public static final int DEFAULT_MAX_I3DM_FEATURE_COUNT = 1024;
     public static final int DEFAULT_MIN_I3DM_FEATURE_COUNT = 128;
+    // batched REPLACE LODs are simplified within this share of their geometric error, unless it saves less than the minimum
+    public static final double LOD_SIMPLIFY_ERROR_RATIO = 0.5;
+    public static final double LOD_SIMPLIFY_MIN_REDUCTION = 0.1;
     public static final int DEFAULT_POINT_PER_TILE = 200000;
     public static final float DEFAULT_POINT_RATIO = 100;
     public static final float POINTSCLOUD_HORIZONTAL_GRID = 500.0f; // in meters
     public static final float POINTSCLOUD_VERTICAL_GRID = 500.0f; // in meters
     public static final String DEFAULT_SOURCE_CRS_CODE = "3857";
-    public static final String DEFAULT_TARGET_CRS_CODE = "4978";
     public static final CoordinateReferenceSystem DEFAULT_SOURCE_CRS = new CRSFactory().createFromName("EPSG:" + DEFAULT_SOURCE_CRS_CODE);
-    public static final CoordinateReferenceSystem DEFAULT_TARGET_CRS = new CRSFactory().createFromName("EPSG:" + DEFAULT_TARGET_CRS_CODE);
     public static final String DEFAULT_HEIGHT_COLUMN = "height";
     public static final String DEFAULT_ALTITUDE_COLUMN = "altitude";
     public static final String DEFAULT_HEADING_COLUMN = "heading";
@@ -43,7 +44,6 @@ public class GlobalConstants {
     public static final double DEFAULT_MINIMUM_HEIGHT = 0.0d;
     public static final double DEFAULT_SKIRT_HEIGHT = 4.0d;
     public static final double DEFAULT_HEIGHT = 0.0d;
-    public static final double DEFAULT_ALTITUDE = 0.0d;
     public static final double DEFAULT_SCALE = 1.0d;
     public static final double DEFAULT_DENSITY = 1.0d;
     public static final double DEFAULT_DIAMETER = 1.0d;
@@ -68,10 +68,7 @@ public class GlobalConstants {
     public static final int REALISTIC_LOD0_MAX_TEXTURE_SIZE = 1024;
     public static final int REALISTIC_MAX_TEXTURE_SIZE = 512;
     public static final int REALISTIC_MIN_TEXTURE_SIZE = 32;
-    public static final int REALISTIC_SCREEN_DEPTH_TEXTURE_SIZE = 256;
-    public static final int REALISTIC_SCREEN_COLOR_TEXTURE_SIZE = 1024;
     public static final double REALISTIC_LEAF_TILE_SIZE = 25.0; // meters
-    public static final int INSTANCE_POLYGON_CONTAINS_POINT_COUNTS = -1;
     public static final int RANDOM_SEED = 2620;
     public static final boolean MAKE_SKIRT = true;
 }

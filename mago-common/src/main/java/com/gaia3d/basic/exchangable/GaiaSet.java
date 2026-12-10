@@ -71,10 +71,14 @@ public class GaiaSet implements Serializable {
                 material.getTextures().forEach((textureType, textures) -> {
                     for (GaiaTexture texture : textures) {
                         String texturePath = texture.getPath();
-                        File file = new File(texturePath);
-                        String fileName = file.getName();
+                        if (texturePath == null) {
+                            continue;
+                        }
+                        // sets written before the textures were copied keep the source name, which may differ in case from the copied image
+                        String fileName = FilenameUtils.getName(texturePath);
+                        File imageFile = ImageUtils.getChildFile(imagesPath.toFile(), fileName);
                         texture.setParentPath(imagesPath.toString());
-                        texture.setPath(fileName);
+                        texture.setPath(imageFile != null ? imageFile.getName() : fileName);
                     }
                 });
             }
@@ -97,17 +101,13 @@ public class GaiaSet implements Serializable {
         String tempFileName = this.attribute.getIdentifier().toString() + "." + FormatType.TEMP.getExtension();
         Path tempDir = path.resolve(this.projectName);
         File tempFile = path.resolve(tempFileName).toFile();
+        if (copyTexturesToNewPath) {
+            copyAllTextures(tempDir, null);
+        }
         try (ObjectOutputStream outputStream = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(tempFile)))) {
             outputStream.writeObject(this);
             outputStream.flush();
             outputStream.close();
-
-            // Copy images to the temp directory
-            if (copyTexturesToNewPath) {
-                for (GaiaMaterial material : materials) {
-                    copyTextures(material, tempDir);
-                }
-            }
         } catch (Exception e) {
             log.error("[ERROR] GaiaSet Write Error : ", e);
             tempFile.delete();
@@ -118,15 +118,11 @@ public class GaiaSet implements Serializable {
     public Path writeFileInThePath(Path path) {
         Path folder = path.getParent();
         File file = path.toFile();
+        copyAllTextures(folder, null);
         try (ObjectOutputStream outputStream = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
             outputStream.writeObject(this);
             outputStream.flush();
             outputStream.close();
-
-            // Copy images to the temp directory
-            for (GaiaMaterial material : materials) {
-                copyTextures(material, folder);
-            }
         } catch (Exception e) {
             log.error("[ERROR] GaiaSet Write Error : ", e);
             file.delete();
@@ -144,15 +140,11 @@ public class GaiaSet implements Serializable {
             log.debug("Directory created: {}", tempDir);
         }
         File tempFile = tempDir.resolve(tempFileName).toFile();
+        copyAllTextures(tempDir, null);
         try (ObjectOutputStream outputStream = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(tempFile)))) {
             outputStream.writeObject(this);
             outputStream.flush();
             outputStream.close();
-
-            // Copy images to the temp directory
-            for (GaiaMaterial material : materials) {
-                copyTextures(material, tempDir);
-            }
         } catch (Exception e) {
             log.error("[ERROR] GaiaSet Write Error : ", e);
             tempFile.delete();
@@ -170,13 +162,9 @@ public class GaiaSet implements Serializable {
             log.debug("Directory created: {}", tempDir);
         }
         File tempFile = tempDir.resolve(tempFileName).toFile();
+        copyAllTextures(tempDir, lods);
         try (ObjectOutputStream outputStream = new ObjectOutputStream(new BufferedOutputStream(new FileOutputStream(tempFile)))) {
             outputStream.writeObject(this);
-
-            // Copy images to the temp directory
-            for (GaiaMaterial material : materials) {
-                copyTextures(material, tempDir, lods);
-            }
         } catch (Exception e) {
             log.error("[ERROR] GaiaSet Write Error : ", e);
             FileUtils.deleteQuietly(tempFile);
@@ -184,35 +172,85 @@ public class GaiaSet implements Serializable {
         return tempFile.toPath();
     }
 
+    /**
+     * Copies the textures before the set is serialized, so the set keeps the names of the copied images: readFile looks
+     * them up by those names, and case-sensitive file systems need them exactly. A texture that is not found or not
+     * copied leaves its model untextured with a warning instead of dropping the whole set.
+     */
+    private void copyAllTextures(Path copyDirectory, List<LevelOfDetail> lods) {
+        for (GaiaMaterial material : materials) {
+            try {
+                if (lods == null) {
+                    copyTextures(material, copyDirectory);
+                } else {
+                    copyTextures(material, copyDirectory, lods);
+                }
+            } catch (IOException e) {
+                log.warn("[WARN] Textures of material '{}' are not copied: {}", material.getName(), e.getMessage());
+            }
+        }
+    }
+
     private void copyTextures(GaiaMaterial material, Path copyDirectory) throws IOException {
         Map<TextureType, List<GaiaTexture>> materialTextures = material.getTextures();
         List<GaiaTexture> diffuseTextures = materialTextures.get(TextureType.DIFFUSE);
         if (diffuseTextures != null && !diffuseTextures.isEmpty()) {
             GaiaTexture texture = materialTextures.get(TextureType.DIFFUSE).get(0);
-            String parentPath = texture.getParentPath();
-            File parentFile = new File(parentPath);
-            String diffusePath = texture.getPath();
-            File diffuseFile = new File(diffusePath);
-
-            File imageFile = ImageUtils.correctPath(parentFile, diffuseFile);
-
-            Path imagesFolderPath = copyDirectory.resolve("images");
-            if (imagesFolderPath.toFile().mkdirs()) {
-                log.debug("Images Directory created: {}", imagesFolderPath);
+            File imageFile = findTextureFile(texture);
+            if (imageFile != null) {
+                Path imagesFolderPath = copyDirectory.resolve("images");
+                if (imagesFolderPath.toFile().mkdirs()) {
+                    log.debug("Images Directory created: {}", imagesFolderPath);
+                }
+                File outputImageFile = imagesFolderPath.resolve(imageFile.getName()).toFile();
+                // the source can already be the copy when a temp set is written again
+                if (!imageFile.getAbsolutePath().equals(outputImageFile.getAbsolutePath())) {
+                    FileUtils.copyFile(imageFile, outputImageFile);
+                }
+                texture.setPath(imageFile.getName());
             }
+        }
+        copyNonDiffuseTextures(material, copyDirectory);
+    }
 
-            Path outputImagePath = imagesFolderPath.resolve(imageFile.getName());
-            File outputImageFile = outputImagePath.toFile();
+    /**
+     * The source image of a texture (case-insensitive, either separator), or null with a warning when there is none.
+     */
+    private File findTextureFile(GaiaTexture texture) {
+        if (texture == null || texture.getPath() == null || texture.getPath().isEmpty()) {
+            return null;
+        }
+        File parent = texture.getParentPath() == null || texture.getParentPath().isEmpty() ? null : new File(texture.getParentPath());
+        File imageFile = ImageUtils.getChildFile(parent, texture.getPath());
+        if (imageFile == null) {
+            log.warn("[WARN] Texture image is not found: {} (in {})", texture.getPath(), texture.getParentPath());
+        }
+        return imageFile;
+    }
 
-            // check if the source and destination are the same
-            if (imageFile.getAbsolutePath().equals(outputImageFile.getAbsolutePath())) {
-                return;
+    /**
+     * readFile points every texture at the images folder, so normal, metallic-roughness, occlusion and emissive maps
+     * are copied there too (original size; LODs are resized on load by GaiaTexture.loadImage(lod)).
+     */
+    private void copyNonDiffuseTextures(GaiaMaterial material, Path copyDirectory) throws IOException {
+        for (Map.Entry<TextureType, List<GaiaTexture>> entry : material.getTextures().entrySet()) {
+            if (entry.getKey() == TextureType.DIFFUSE || entry.getValue() == null) {
+                continue;
             }
-            texture.setPath(imageFile.getName());
-            if (!imageFile.exists()) {
-                log.error("[ERROR] Texture Input Image Path is not exists. {}", diffusePath);
-            } else {
-                FileUtils.copyFile(imageFile, outputImageFile);
+            for (GaiaTexture texture : entry.getValue()) {
+                File imageFile = findTextureFile(texture);
+                if (imageFile == null) {
+                    continue;
+                }
+                Path imagesFolderPath = copyDirectory.resolve("images");
+                if (imagesFolderPath.toFile().mkdirs()) {
+                    log.debug("Images Directory created: {}", imagesFolderPath);
+                }
+                File outputImageFile = imagesFolderPath.resolve(imageFile.getName()).toFile();
+                if (!outputImageFile.getAbsolutePath().equals(imageFile.getAbsolutePath()) && !outputImageFile.exists()) {
+                    FileUtils.copyFile(imageFile, outputImageFile);
+                }
+                texture.setPath(imageFile.getName());
             }
         }
     }
@@ -225,22 +263,14 @@ public class GaiaSet implements Serializable {
         List<GaiaTexture> diffuseTextures = materialTextures.get(TextureType.DIFFUSE);
         if (diffuseTextures != null && !diffuseTextures.isEmpty()) {
             GaiaTexture texture = materialTextures.get(TextureType.DIFFUSE).get(0);
-            String parentPath = texture.getParentPath();
-            File parentFile = new File(parentPath);
-            String diffusePath = texture.getPath();
-            File diffuseFile = new File(diffusePath);
-
-            File imageFile = ImageUtils.correctPath(parentFile, diffuseFile);
-            Path imagesFolderPath = copyDirectory.resolve("images");
-            if (imagesFolderPath.toFile().mkdirs()) {
-                log.debug("Images Directory created: {}", imagesFolderPath);
-            }
-            String fileFormat = FilenameUtils.getExtension(imageFile.getName()).toLowerCase();
-
-            texture.setPath(imageFile.getName());
-            if (!imageFile.exists()) {
-                log.error("[ERROR] Texture Input Image Path is not exists. {}", diffusePath);
-            } else {
+            File imageFile = findTextureFile(texture);
+            if (imageFile != null) {
+                Path imagesFolderPath = copyDirectory.resolve("images");
+                if (imagesFolderPath.toFile().mkdirs()) {
+                    log.debug("Images Directory created: {}", imagesFolderPath);
+                }
+                String fileFormat = FilenameUtils.getExtension(imageFile.getName()).toLowerCase();
+                texture.setPath(imageFile.getName());
                 BufferedImage bufferedImage;
                 try (BufferedInputStream bis = new BufferedInputStream(new FileInputStream(imageFile))) {
                     bufferedImage = ImageIO.read(bis);
@@ -279,6 +309,7 @@ public class GaiaSet implements Serializable {
                 }
             }
         }
+        copyNonDiffuseTextures(material, copyDirectory);
     }
 
     private GaiaRectangle calcTexcoordBoundingRectangle(GaiaBufferDataSet bufferDataSet) {

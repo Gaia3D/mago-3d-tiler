@@ -4,6 +4,7 @@ import com.gaia3d.basic.model.GaiaMesh;
 import com.gaia3d.basic.model.GaiaNode;
 import com.gaia3d.basic.model.GaiaPrimitive;
 import com.gaia3d.basic.model.GaiaScene;
+import com.gaia3d.basic.model.GaiaTexture;
 import com.gaia3d.basic.types.AccessorType;
 import com.gaia3d.basic.types.AttributeType;
 import com.gaia3d.converter.gltf.*;
@@ -15,6 +16,7 @@ import com.gaia3d.process.postprocess.instance.GaiaFeatureTable;
 import com.gaia3d.process.postprocess.instance.Instanced3DModelBinary;
 import de.javagl.jgltf.impl.v2.BufferView;
 import de.javagl.jgltf.impl.v2.GlTF;
+import de.javagl.jgltf.impl.v2.Image;
 import de.javagl.jgltf.impl.v2.MeshPrimitive;
 import de.javagl.jgltf.impl.v2.Node;
 import de.javagl.jgltf.model.GltfConstants;
@@ -27,13 +29,16 @@ import org.joml.Matrix4d;
 import org.joml.Quaterniond;
 import org.lwjgl.opengl.GL20;
 
+import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -46,6 +51,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 @Slf4j
 public class InstancedModelGltfWriter extends GltfWriter {
+    /**
+     * Encoded bytes of each instance texture. Every tile of a LOD writes the same batched model, so its images are
+     * encoded (PNG, JPEG or KTX2) once instead of once per tile.
+     */
+    private final Map<BufferedImage, EncodedImage> encodedImages = Collections.synchronizedMap(new IdentityHashMap<>());
+
+    private record EncodedImage(String mimeType, byte[] bytes) {}
 
     public InstancedModelGltfWriter() {
         super();
@@ -132,6 +144,36 @@ public class InstancedModelGltfWriter extends GltfWriter {
         return null;
     }
 
+    @Override
+    protected int createImage(GlTF gltf, GltfBinary binary, GaiaTexture gaiaTexture) {
+        BufferedImage bufferedImage = gaiaTexture.getBufferedImage();
+        if (gltfOptions.isUriImage() || bufferedImage == null) {
+            return super.createImage(gltf, binary, gaiaTexture);
+        }
+        EncodedImage encodedImage = encodedImages.get(bufferedImage);
+        if (encodedImage == null) {
+            int imageId = super.createImage(gltf, binary, gaiaTexture);
+            ByteBuffer byteBuffer = binary.getImageBuffers().getLast().getByteBuffer();
+            encodedImages.put(bufferedImage, new EncodedImage(gltf.getImages().get(imageId).getMimeType(), byteBuffer.array()));
+            return imageId;
+        }
+
+        byte[] imageBytes = encodedImage.bytes();
+        int bufferOffset = binary.calcTotalByteBufferLength() + binary.calcTotalImageByteBufferLength();
+        int bufferViewId = createBufferView(gltf, 0, bufferOffset, imageBytes.length, -1, -1);
+
+        ImageBuffer imageBuffer = new ImageBuffer();
+        imageBuffer.setByteBuffer(ByteBuffer.allocate(imageBytes.length).put(imageBytes));
+        imageBuffer.setByteBufferLength(imageBytes.length);
+        binary.getImageBuffers().add(imageBuffer);
+
+        Image image = new Image();
+        image.setMimeType(encodedImage.mimeType());
+        image.setBufferView(bufferViewId);
+        gltf.addImages(image);
+        return gltf.getImages().size() - 1;
+    }
+
     private void applyPropertiesBinary(GlTF gltf, GltfBinary binary, ExtensionStructuralMetadata extensionStructuralMetadata) {
         int totalByteBufferLength = binary.calcTotalByteBufferLength() + binary.calcTotalImageByteBufferLength();
         AtomicInteger bufferOffset = new AtomicInteger(totalByteBufferLength);
@@ -146,24 +188,36 @@ public class InstancedModelGltfWriter extends GltfWriter {
                 ByteBuffer stringBuffer = stringBuffers[0];
                 ByteBuffer offsetBuffer = stringBuffers[1];
 
-                int stringBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), stringBuffer.capacity(), -1, GL20.GL_ARRAY_BUFFER);
+                // EXT_structural_metadata buffer views start on 8-byte boundaries and have no target
+                alignTo8(bufferOffset, buffers);
+                int stringBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), stringBuffer.capacity(), -1, -1);
                 property.setValues(stringBufferViewId);
+                buffers.add(stringBuffer);
+                bufferOffset.addAndGet(stringBuffer.capacity());
 
                 BufferView stringBufferView = gltf.getBufferViews().get(stringBufferViewId);
                 stringBufferView.setName(name + "_values");
 
-                int offsetBufferViewId = createBufferView(gltf, 0, bufferOffset.get() + stringBuffer.capacity(), offsetBuffer.capacity(), -1, GL20.GL_ARRAY_BUFFER);
+                alignTo8(bufferOffset, buffers);
+                int offsetBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), offsetBuffer.capacity(), -1, -1);
                 property.setStringOffsets(offsetBufferViewId);
+                buffers.add(offsetBuffer);
+                bufferOffset.addAndGet(offsetBuffer.capacity());
 
                 BufferView offsetBufferView = gltf.getBufferViews().get(offsetBufferViewId);
                 offsetBufferView.setName(name + "_offsets");
-
-                bufferOffset.addAndGet(stringBuffer.capacity() + offsetBuffer.capacity());
-
-                buffers.add(stringBuffer);
-                buffers.add(offsetBuffer);
             });
         });
+        // keeps the buffers written after the properties aligned as well
+        alignTo8(bufferOffset, buffers);
+    }
+
+    private static void alignTo8(AtomicInteger offset, List<ByteBuffer> buffers) {
+        int padding = (8 - offset.get() % 8) % 8;
+        if (padding > 0) {
+            buffers.add(ByteBuffer.allocate(padding));
+            offset.addAndGet(padding);
+        }
     }
 
     private void applyInstanceFeaturesBinary(GlTF gltf, GltfBinary binary, GaiaFeatureTable featureTable) {
@@ -254,7 +308,6 @@ public class InstancedModelGltfWriter extends GltfWriter {
             totalStringLength += encodedFeatures[i].length;
         }
 
-        totalStringLength = padMultiple4(totalStringLength);
         int encodedFeaturesCount = (encodedFeatures.length + 1) * 4; // Each offset is an int (4 bytes)
 
         ByteBuffer stringBuffer = ByteBuffer.allocate(totalStringLength).order(ByteOrder.LITTLE_ENDIAN);
@@ -320,25 +373,7 @@ public class InstancedModelGltfWriter extends GltfWriter {
 
         short[] unsignedShortsPositions = null;
         if (gltfOptions.isUseQuantization()) {
-            float[] otm = node.getMatrix();
-            Matrix4d originalTransformMatrix;
-            if (otm == null) {
-                otm = new float[16];
-                Matrix4d identityMatrix = new Matrix4d();
-                identityMatrix.identity();
-                originalTransformMatrix = identityMatrix;
-            } else {
-                originalTransformMatrix = new Matrix4d(otm[0], otm[1], otm[2], otm[3], otm[4], otm[5], otm[6], otm[7], otm[8], otm[9], otm[10], otm[11], otm[12], otm[13], otm[14], otm[15]);
-            }
-
-            Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(originalTransformMatrix, positions);
-            unsignedShortsPositions = Quantization.quantizeUnsignedShorts(positions, originalTransformMatrix, quantizationMatrix);
-            node.setMatrix(quantizationMatrix.get(new float[16]));
-
-            if (node.getRotation() != null && node.getTranslation() != null) {
-                node.setRotation(null);
-                node.setTranslation(null);
-            }
+            unsignedShortsPositions = quantizePositions(node, positions);
         }
 
         float[] normals = gaiaMesh.getNormals();

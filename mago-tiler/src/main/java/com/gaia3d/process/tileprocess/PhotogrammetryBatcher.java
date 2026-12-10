@@ -47,7 +47,8 @@ public class PhotogrammetryBatcher {
         GltfWriterOptions gltfOptions = GltfWriterOptions.builder()
                 .build();
         GlobalOptions globalOptions = GlobalOptions.getInstance();
-        if ("1.0".equals(globalOptions.getTilesVersion())) {
+        // 1.0 writes images as data URIs, KTX2 needs them embedded in a buffer view
+        if ("1.0".equals(globalOptions.getTilesVersion()) && globalOptions.getTextureCompression() != TextureCompression.KTX2) {
             gltfOptions.setUriImage(true);
         }
         if (globalOptions.isUseQuantization()) {
@@ -58,7 +59,7 @@ public class PhotogrammetryBatcher {
         }
         if (globalOptions.getTextureCompression() == TextureCompression.KTX2) {
             gltfOptions.setKtx2Encoder(new Ktx2TextureEncoder(GlobalConstants.DEFAULT_KTX2_ETC1S_QUALITY, GlobalConstants.DEFAULT_KTX2_ETC1S_COMPRESSION_LEVEL,
-                    Runtime.getRuntime().availableProcessors() / Math.max(1, globalOptions.getMultiThreadCount())));
+                    Math.max(1, globalOptions.getMultiThreadCount()))); // contents are written one at a time
         }
         boolean draco = globalOptions.getMeshCompression() == MeshCompression.DRACO;
         if (globalOptions.isPhotogrammetry()) {

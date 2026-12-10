@@ -11,6 +11,7 @@ public enum ProcessOptions {
     QUIET("quiet", "q", false, false, "Quiet mode/Silent mode"),
     LEAVE_TEMP("leaveTemp", "lt", false, false, "Leave temporary files"),
     MERGE("merge", "m", false, false, "Merge tileset.json files"),
+    MULTI_THREAD_COUNT("multiThreadCount", "mc", true, false, "Set the thread count for pre/post-processing and the photogrammetry stages \n(default: half of the CPU cores, at most 3)"),
 
     /* Path Options */
     INPUT_PATH("input", "i", true, true, "[Required] Input directory path"),
@@ -25,7 +26,7 @@ public enum ProcessOptions {
     GEOID_PATH("geoid", "ge", true, false, "Geoid file path for height correction, \n(default: Ellipsoid)(options: Ellipsoid, EGM84, EGM96, EGM2008 or GeoTIFF File Path)"),
     INSTANCE_PATH("instance", "if", true, false, "Instance file path for I3DM \n(default: {OUTPUT}/instance.dae)"),
 
-    MESH_COMPRESSION("meshCompression", "mcp", true, false, "Mesh compression of glTF content \n(default: none)(options: none, quantize, draco)\n(quantize: \"KHR_mesh_quantization\", draco: \"KHR_draco_mesh_compression\" for batched models)"),
+    MESH_COMPRESSION("meshCompression", "mcp", true, false, "Mesh compression of glTF content \n(default: none)(options: none, quantize, draco)\n(quantize: \"KHR_mesh_quantization\", draco: \"KHR_draco_mesh_compression\" for batched and instanced models)"),
     TEXTURE_COMPRESSION("textureCompression", "tcp", true, false, "Texture compression of glTF content \n(default: none)(options: none, ktx2)\n(none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via \"KHR_texture_basisu\", about 1/8 of the GPU memory)"),
     UNLIT("unlit", "ul", false, false, "Write unlit materials via \"KHR_materials_unlit\" Extension, so textures show their own colors without scene lighting"),
     TILES_VERSION("tilesVersion", "tv", true, false, "3DTiles Version \n(default: 1.1)(options: 1.0, 1.1)"),
@@ -80,6 +81,7 @@ public enum ProcessOptions {
 
     /* Experimental Options */
     PHOTOGRAMMETRY("photogrammetry", "pg", false, false, "[Experimental] Generate b3dm with the compatibility-focused photogrammetry pipeline."),
+    HIGH_DYNAMIC_RANGE("highDynamicRange", "hdr", false, false, "[Experimental] Photogrammetry: balance texture exposure (HDR correction) before tiling."),
     SPLIT_BY_NODE("splitByNode", "sbn", false, false, "[Experimental] Split tiles by nodes of scene."),
     CURVATURE_CORRECTION("curvatureCorrection", "cc", false, false, "[Experimental] Apply curvature correction for ellipsoid surface."),
     UPDATE_ROOT_TRANSFORM("updateRootTransform", "urt", true, false, "[Experimental] Add 16 comma-separated transform values to the root node of tileset.json."),
@@ -87,7 +89,6 @@ public enum ProcessOptions {
     IMPLICIT_SUBTREE_LEVELS("implicitSubtreeLevels", "isl", true, false, "[Experimental] Implicit tiling subtree levels \n(default: 4)"),
 
     /* Deprecated Options */
-    MULTI_THREAD_COUNT("multiThreadCount", "mc", true, false, "[Deprecated] set thread count"),
     DEBUG_GLB("glb", "glb", false, false, "[Deprecated] Create glb file with B3DM."),
     IGNORE_TEXTURES("ignoreTextures", "igtx", false, false, "[Deprecated] Ignore diffuse textures. "),
     MESH_QUANTIZATION("quantize", "qt", false, false, "[Deprecated] Same as '--meshCompression quantize'."),

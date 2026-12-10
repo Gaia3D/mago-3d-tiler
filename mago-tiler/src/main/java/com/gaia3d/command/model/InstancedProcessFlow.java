@@ -3,6 +3,7 @@ package com.gaia3d.command.model;
 import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalConstants;
 import com.gaia3d.command.mago.GlobalOptions;
+import com.gaia3d.command.mago.ProcessOptions;
 import com.gaia3d.converter.Converter;
 import com.gaia3d.converter.Parametric3DOptions;
 import com.gaia3d.converter.assimp.AssimpConverter;
@@ -10,7 +11,7 @@ import com.gaia3d.converter.assimp.AssimpConverterOptions;
 import com.gaia3d.converter.geojson.GeoJsonInstanceConverter;
 import com.gaia3d.converter.geopackage.GeoPackageInstanceConverter;
 import com.gaia3d.converter.kml.AttributeReader;
-import com.gaia3d.converter.kml.JacksonKmlReader;
+import com.gaia3d.converter.kml.KmlReader;
 import com.gaia3d.converter.loader.FileLoader;
 import com.gaia3d.converter.loader.InstancedFileLoader;
 import com.gaia3d.converter.loader.InstancedTempGenerator;
@@ -22,16 +23,11 @@ import com.gaia3d.process.postprocess.instance.Instanced3DModelV2;
 import com.gaia3d.process.preprocess.*;
 import com.gaia3d.process.tileprocess.Pipeline;
 import com.gaia3d.process.tileprocess.TilingProcess;
-import com.gaia3d.process.tileprocess.tile.ForestInstanceTiler;
 import com.gaia3d.process.tileprocess.tile.Instanced3DModelTiler;
-import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
-import com.gaia3d.terrain.QuantizedMeshTerrainHeightProvider;
-import com.gaia3d.terrain.TerrainHeightProvider;
+import com.gaia3d.terrain.HeightReference;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.geotools.coverage.grid.GridCoverage2D;
 
-import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -54,42 +50,22 @@ public class InstancedProcessFlow implements ProcessFlow {
         InstancedTempGenerator tempGenerator = new InstancedTempGenerator(kmlReader);
         FileLoader fileLoader = new InstancedFileLoader(converter, kmlReader, tempGenerator);
 
-        TerrainHeightProvider terrainHeightProvider = TerrainHeightProvider.empty();
-        if (globalOptions.getTerrainPath() != null) {
-            File terrainPath = new File(globalOptions.getTerrainPath());
-            if (terrainPath.isFile() && terrainPath.getName().equalsIgnoreCase("layer.json")) {
-                terrainHeightProvider = new QuantizedMeshTerrainHeightProvider(terrainPath.toPath());
-            } else {
-                List<GridCoverage2D> geoTiffs = fileLoader.loadGridCoverages(terrainPath, new ArrayList<>());
-                terrainHeightProvider = new GeoTiffTerrainHeightProvider(geoTiffs);
-            }
-        }
-        List<GridCoverage2D> geoidTiffs = new ArrayList<>();
-        if (globalOptions.getGeoidPath() != null) {
-            File geoidPath = new File(globalOptions.getGeoidPath());
-            geoidTiffs = fileLoader.loadGridCoverages(geoidPath, geoidTiffs);
-        }
+        HeightReference heightReference = HeightReference.load(globalOptions, fileLoader);
 
         /* Pre-process */
         List<PreProcess> preProcessors = new ArrayList<>();
-        preProcessors.add(new TileInfoGenerator());
-
-        //preProcessors.add(new GaiaScaler());
-        preProcessors.add(new GaiaZUpTransformer());
-        preProcessors.add(new GaiaRotator());
-        preProcessors.add(new GaiaTransformBaker());
-
-        preProcessors.add(new GaiaTexCoordCorrection());
-        preProcessors.add(new InstanceTranslation(terrainHeightProvider));
-        preProcessors.add(new GaiaTransformBaker());
+        // every instance shares one model, so the model is prepared once and only the placement runs per instance;
+        // the model is made Z-up whatever its format (glTF included) and turned back to glTF Y-up when it is written
+        preProcessors.add(new SharedScenePreProcess(List.of(
+                new TileInfoGenerator(),
+                new GaiaZUpTransformer(true),
+                new GaiaRotator(),
+                new GaiaTransformBaker(),
+                new GaiaTexCoordCorrection())));
+        preProcessors.add(new InstanceTranslation(heightReference));
 
         /* Main-process */
-        TilingProcess tilingProcess;
-        if (isForest) {
-            tilingProcess = new ForestInstanceTiler();
-        } else {
-            tilingProcess = new Instanced3DModelTiler();
-        }
+        TilingProcess tilingProcess = new Instanced3DModelTiler(isForest);
 
         /* Post-process */
         List<PostProcess> postProcessors = new ArrayList<>();
@@ -119,11 +95,14 @@ public class InstancedProcessFlow implements ProcessFlow {
                 .minimumHeightValue(globalOptions.getMinimumHeight())
                 .skirtHeight(globalOptions.getSkirtHeight())
                 .flipCoordinate(globalOptions.isFlipCoordinate())
+                .forceCrs(globalOptions.isForceCrs())
+                .overrideAltitude(globalOptions.getCommandLine() != null && globalOptions.getCommandLine().hasOption(ProcessOptions.ABSOLUTE_ALTITUDE.getLongName()))
                 .defaultDensity(GlobalConstants.DEFAULT_DENSITY)
                 .defaultDiameter(GlobalConstants.DEFAULT_DIAMETER)
                 .defaultHeight(GlobalConstants.DEFAULT_HEIGHT)
                 .defaultScale(GlobalConstants.DEFAULT_SCALE)
                 .defaultHeading(GlobalConstants.DEFAULT_HEADING)
+                .threadCount(globalOptions.getMultiThreadCount())
                 .build();
 
         if (isForest) {
@@ -138,7 +117,7 @@ public class InstancedProcessFlow implements ProcessFlow {
         } else if (formatType == FormatType.GEO_PACKAGE) {
             reader = new GeoPackageInstanceConverter(vectorOptions);
         } else {
-            reader = new JacksonKmlReader();
+            reader = new KmlReader();
         }
         return reader;
     }
@@ -153,12 +132,5 @@ public class InstancedProcessFlow implements ProcessFlow {
     @Override
     public String getModelName() {
         return MODEL_NAME;
-    }
-
-    private boolean getYUpAxis(FormatType formatType, boolean isYUpAxis) {
-        if (formatType == FormatType.CITYGML || formatType == FormatType.SHP || formatType == FormatType.GEOJSON || formatType == FormatType.GEO_PACKAGE) {
-            isYUpAxis = true;
-        }
-        return isYUpAxis;
     }
 }

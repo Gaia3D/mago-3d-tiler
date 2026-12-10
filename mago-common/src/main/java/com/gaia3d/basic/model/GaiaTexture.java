@@ -240,6 +240,13 @@ public class GaiaTexture extends TextureStructure implements Serializable {
 
         String fileName = imageFile.getName();
         if (!imageFile.exists()) {
+            // the same name in another case on case-sensitive file systems
+            File caseCorrected = ImageUtils.getChildFile(imageFile.getParentFile(), fileName);
+            if (caseCorrected != null) {
+                imageFile = caseCorrected;
+            }
+        }
+        if (!imageFile.exists()) {
             fileName = fileName.replace(".jpg", ".png");
             fileName = fileName.replace(".jpeg", ".png");
             fileName = fileName.replace(".JPG", ".png");

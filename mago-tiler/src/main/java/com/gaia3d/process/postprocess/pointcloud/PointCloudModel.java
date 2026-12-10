@@ -28,7 +28,6 @@ import org.locationtech.proj4j.ProjCoordinate;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 @Slf4j
@@ -89,18 +88,18 @@ public class PointCloudModel implements ContentModel {
         Matrix4d rotationMatrix4d = new Matrix4d(rotationMatrix3d);
 
         GaiaBoundingBox quantizedVolume = new GaiaBoundingBox();
-        AtomicInteger mainIndex = new AtomicInteger();
-        AtomicInteger positionIndex = new AtomicInteger();
-        AtomicInteger colorIndex = new AtomicInteger();
-        tileInfos.forEach((tileInfo) -> {
+        int mainIndex = 0;
+        int positionIndex = 0;
+        int colorIndex = 0;
+        for (TileInfo tileInfo : tileInfos) {
             GaiaPointCloud pointCloud = tileInfo.getPointCloud();
             pointCloud.maximize(false);
             List<GaiaLasPoint> gaiaVertex = pointCloud.getLasPoints();
-            gaiaVertex.forEach((vertex) -> {
-                int index = mainIndex.getAndIncrement();
+            for (GaiaLasPoint vertex : gaiaVertex) {
+                int index = mainIndex++;
                 if (index > vertexLength) {
                     log.error("[ERROR] Index out of bound");
-                    return;
+                    continue;
                 }
 
                 Vector3d wgs84Position = vertex.getVec3Position();
@@ -113,20 +112,20 @@ public class PointCloudModel implements ContentModel {
                 float z = (float) localPosition.y;
                 quantizedVolume.addPoint(new Vector3d(x, y, z));
 
-                positions[positionIndex.getAndIncrement()] = x;
-                positions[positionIndex.getAndIncrement()] = y;
-                positions[positionIndex.getAndIncrement()] = z;
+                positions[positionIndex++] = x;
+                positions[positionIndex++] = y;
+                positions[positionIndex++] = z;
 
                 byte[] color = vertex.getRgb();
-                colors[colorIndex.getAndIncrement()] = color[0];
-                colors[colorIndex.getAndIncrement()] = color[1];
-                colors[colorIndex.getAndIncrement()] = color[2];
+                colors[colorIndex++] = color[0];
+                colors[colorIndex++] = color[1];
+                colors[colorIndex++] = color[2];
 
                 intensity[index] = vertex.getIntensity();
                 classification[index] = vertex.getClassification();
-            });
+            }
             pointCloud.clearPoints();
-        });
+        }
 
         // quantization
         Vector3d quantizationScale = calcQuantizedVolumeScale(quantizedVolume);

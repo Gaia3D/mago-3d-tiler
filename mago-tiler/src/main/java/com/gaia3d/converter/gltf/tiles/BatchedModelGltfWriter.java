@@ -17,7 +17,6 @@ import de.javagl.jgltf.model.io.v2.GltfAssetV2;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
-import org.lwjgl.opengl.GL20;
 
 import java.io.File;
 import java.io.IOException;
@@ -97,18 +96,18 @@ public class BatchedModelGltfWriter extends GltfWriter {
         initScene(gltf, rootNode);
 
         Double[] rtcCenterOrigin = featureTable.getRtcCenter();
-        double rctCenterX = rtcCenterOrigin[0];
-        double rctCenterY = rtcCenterOrigin[1];
-        double rctCenterZ = rtcCenterOrigin[2];
+        double rtcCenterX = rtcCenterOrigin[0];
+        double rtcCenterY = rtcCenterOrigin[1];
+        double rtcCenterZ = rtcCenterOrigin[2];
 
-        float rtcCenterXBig = (float) Math.floor(rctCenterX);
-        float rtcCenterYBig = (float) Math.floor(rctCenterY);
-        float rtcCenterZBig = (float) Math.floor(rctCenterZ);
+        float rtcCenterXBig = (float) Math.floor(rtcCenterX);
+        float rtcCenterYBig = (float) Math.floor(rtcCenterY);
+        float rtcCenterZBig = (float) Math.floor(rtcCenterZ);
         float[] rtcCenterBigArray = new float[]{rtcCenterXBig, rtcCenterZBig, -rtcCenterYBig,};
 
-        float rtcCenterXSmall = (float) (rctCenterX - rtcCenterXBig);
-        float rtcCenterYSmall = (float) (rctCenterY - rtcCenterYBig);
-        float rtcCenterZSmall = (float) (rctCenterZ - rtcCenterZBig);
+        float rtcCenterXSmall = (float) (rtcCenterX - rtcCenterXBig);
+        float rtcCenterYSmall = (float) (rtcCenterY - rtcCenterYBig);
+        float rtcCenterZSmall = (float) (rtcCenterZ - rtcCenterZBig);
         float[] rtcCenterSmallArray = new float[]{rtcCenterXSmall, rtcCenterZSmall, -rtcCenterYSmall,};
 
         rootNode.setTranslation(rtcCenterBigArray);
@@ -153,24 +152,36 @@ public class BatchedModelGltfWriter extends GltfWriter {
                 ByteBuffer stringBuffer = stringBuffers[0];
                 ByteBuffer offsetBuffer = stringBuffers[1];
 
-                int stringBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), stringBuffer.capacity(), -1, GL20.GL_ARRAY_BUFFER);
+                // EXT_structural_metadata buffer views start on 8-byte boundaries and have no target
+                alignTo8(bufferOffset, buffers);
+                int stringBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), stringBuffer.capacity(), -1, -1);
                 property.setValues(stringBufferViewId);
+                buffers.add(stringBuffer);
+                bufferOffset.addAndGet(stringBuffer.capacity());
 
                 BufferView stringBufferView = gltf.getBufferViews().get(stringBufferViewId);
                 stringBufferView.setName(name + "_values");
 
-                int offsetBufferViewId = createBufferView(gltf, 0, bufferOffset.get() + stringBuffer.capacity(), offsetBuffer.capacity(), -1, GL20.GL_ARRAY_BUFFER);
+                alignTo8(bufferOffset, buffers);
+                int offsetBufferViewId = createBufferView(gltf, 0, bufferOffset.get(), offsetBuffer.capacity(), -1, -1);
                 property.setStringOffsets(offsetBufferViewId);
+                buffers.add(offsetBuffer);
+                bufferOffset.addAndGet(offsetBuffer.capacity());
 
                 BufferView offsetBufferView = gltf.getBufferViews().get(offsetBufferViewId);
                 offsetBufferView.setName(name + "_offsets");
-
-                bufferOffset.addAndGet(stringBuffer.capacity() + offsetBuffer.capacity());
-
-                buffers.add(stringBuffer);
-                buffers.add(offsetBuffer);
             });
         });
+        // keeps the buffers written after the properties aligned as well
+        alignTo8(bufferOffset, buffers);
+    }
+
+    private static void alignTo8(AtomicInteger offset, List<ByteBuffer> buffers) {
+        int padding = (8 - offset.get() % 8) % 8;
+        if (padding > 0) {
+            buffers.add(ByteBuffer.allocate(padding));
+            offset.addAndGet(padding);
+        }
     }
 
     private ByteBuffer[] createStringBuffers(List<String> strings) {
@@ -185,7 +196,6 @@ public class BatchedModelGltfWriter extends GltfWriter {
             totalStringLength += encodedFeatures[i].length;
         }
 
-        totalStringLength = padMultiple4(totalStringLength);
         int encodedFeaturesCount = (encodedFeatures.length + 1) * 4; // Each offset is an int (4 bytes)
 
         ByteBuffer stringBuffer = ByteBuffer.allocate(totalStringLength).order(ByteOrder.LITTLE_ENDIAN);
@@ -257,25 +267,7 @@ public class BatchedModelGltfWriter extends GltfWriter {
 
         short[] unsignedShortsPositions = null;
         if (gltfOptions.isUseQuantization()) {
-            float[] otm = node.getMatrix();
-            Matrix4d originalTransformMatrix;
-            if (otm == null) {
-                otm = new float[16];
-                Matrix4d identityMatrix = new Matrix4d();
-                identityMatrix.identity();
-                originalTransformMatrix = identityMatrix;
-            } else {
-                originalTransformMatrix = new Matrix4d(otm[0], otm[1], otm[2], otm[3], otm[4], otm[5], otm[6], otm[7], otm[8], otm[9], otm[10], otm[11], otm[12], otm[13], otm[14], otm[15]);
-            }
-
-            Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(originalTransformMatrix, positions);
-            unsignedShortsPositions = Quantization.quantizeUnsignedShorts(positions, originalTransformMatrix, quantizationMatrix);
-            node.setMatrix(quantizationMatrix.get(new float[16]));
-
-            if (node.getRotation() != null && node.getTranslation() != null) {
-                node.setRotation(null);
-                node.setTranslation(null);
-            }
+            unsignedShortsPositions = quantizePositions(node, positions);
         }
 
         float[] normals = gaiaMesh.getNormals();

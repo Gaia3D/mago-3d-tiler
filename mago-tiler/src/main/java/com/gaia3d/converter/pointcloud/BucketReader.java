@@ -1,7 +1,6 @@
 package com.gaia3d.converter.pointcloud;
 
 import com.gaia3d.basic.geometry.GaiaBoundingBox;
-import com.gaia3d.util.geographic.GeographicTilingScheme;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
 import org.joml.Vector3d;
@@ -15,7 +14,6 @@ import java.util.List;
 public class BucketReader {
     private static final int BUFFER_SIZE = 4 * 1024 * 1024; // 4MB
 
-    private final GeographicTilingScheme scheme = new GeographicTilingScheme();
 
     public GaiaPointCloud readFileToGaiaPointCloud(File sourceFile, File targetFile) throws IOException {
         GaiaPointCloud pointCloud = new GaiaPointCloud();

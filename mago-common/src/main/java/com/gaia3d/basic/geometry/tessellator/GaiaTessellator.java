@@ -3,23 +3,21 @@ package com.gaia3d.basic.geometry.tessellator;
 import com.gaia3d.basic.geometry.GaiaRectangle;
 import com.gaia3d.util.GeometryUtils;
 import lombok.NoArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.joml.Vector2d;
 import org.joml.Vector3d;
 
 import java.util.*;
-import java.util.stream.Collectors;
 
+@Slf4j
 @NoArgsConstructor
 public class GaiaTessellator {
     public void tessellate3D(List<Vector3d> points3dArray, List<Integer> resultTrianglesIndices) {
         // 1rst, must know the normal of the polygon to project the polygon to a plane and resilve the tessellation in 2d
         Vector3d normal = new Vector3d();
-        calculateFastNormal3D(points3dArray, normal); // the normal can be reversed
+        calculateProjectionNormal3D(points3dArray, normal); // the normal can be reversed
 
-        Vector3d normalTest = new Vector3d();
-        calculateNormal3D(points3dArray, normalTest);
-
-        Map<Vector3d, Integer> mapPoints3dIndices = new HashMap<>();
+        Map<Vector3d, Integer> mapPoints3dIndices = new LinkedHashMap<>();
         int pointsCount = points3dArray.size();
         for (int i = 0; i < pointsCount; i++) {
             mapPoints3dIndices.put(points3dArray.get(i), i);
@@ -75,10 +73,7 @@ public class GaiaTessellator {
     public void tessellate3D(List<Vector3d> points3dArray, List<List<Vector3d>> interiorPolygons, List<Vector3d> resultPolygonPoints, List<Integer> resultTrianglesIndices) {
         // 1rst, must know the normal of the polygon to project the polygon to a plane and resolve the tessellation in 2d
         Vector3d normal = new Vector3d();
-        calculateFastNormal3D(points3dArray, normal); // the normal can be reversed
-
-        Vector3d normalTest = new Vector3d();
-        calculateNormal3D(points3dArray, normalTest);
+        calculateProjectionNormal3D(points3dArray, normal); // the normal can be reversed
 
         // now, with the normal, find the best plane axis aligned to project the polygon
         // possible planes : XY, XZ, YZ
@@ -150,10 +145,12 @@ public class GaiaTessellator {
         double bRectHeight = boundingRectangle.getHeight();
         double xFactor = 1.0;
         double yFactor = 1.0;
-        if (bRectWidth > bRectHeight) {
+        // a degenerate extent (zero width or height) is not rescaled (the factor would be Infinity -> NaN)
+        boolean validExtent = bRectWidth > 0.0 && bRectHeight > 0.0 && Double.isFinite(bRectWidth) && Double.isFinite(bRectHeight);
+        if (validExtent && bRectWidth > bRectHeight) {
             // the width is bigger than the height
             yFactor = bRectWidth / bRectHeight;
-        } else if (bRectWidth < bRectHeight) {
+        } else if (validExtent && bRectWidth < bRectHeight) {
             // the height is bigger than the width
             xFactor = bRectHeight / bRectWidth;
         }
@@ -246,23 +243,24 @@ public class GaiaTessellator {
                 continue;
             }
 
-            if (!currPoint.equals(firstPoint) && !currPoint.equals(lastPoint)) {
-                Vector2d curr2d = currPoint.getPoint();
-                Vector2d last2d = lastPoint.getPoint();
-                Vector2d first2d = firstPoint.getPoint();
+            if (currPoint.equals(lastPoint) || GeometryUtils.areAproxEqualsPoints2d(currPoint.getPoint(), lastPoint.getPoint(), error)) {
+                // the point is the same as the last point
+                continue;
+            }
 
-                if (GeometryUtils.areAproxEqualsPoints2d(curr2d, first2d, error)) {
-                    // the polygon is uroborus
-                    continue;
-                }
+            // Note : a point equal to the first point is valid in the middle of the ring (e.g. the bridge vertex of a hole merged into the
+            // outer ring is visited twice). Only the closing duplicate(s) at the end of the ring are removed (uroborus).
+            ResultPoints2DArray.add(currPoint);
+            lastPoint = currPoint;
+        }
 
-                if (GeometryUtils.areAproxEqualsPoints2d(curr2d, last2d, error)) {
-                    // the point is the same as the last point
-                    continue;
-                }
-
-                ResultPoints2DArray.add(currPoint);
-                lastPoint = currPoint;
+        // the polygon is uroborus : remove the closing duplicate(s)
+        while (ResultPoints2DArray.size() > 1) {
+            Point2DTess tailPoint = ResultPoints2DArray.get(ResultPoints2DArray.size() - 1);
+            if (tailPoint.equals(firstPoint) || GeometryUtils.areAproxEqualsPoints2d(tailPoint.getPoint(), firstPoint.getPoint(), error)) {
+                ResultPoints2DArray.remove(ResultPoints2DArray.size() - 1);
+            } else {
+                break;
             }
         }
 
@@ -349,7 +347,7 @@ public class GaiaTessellator {
         return resultPolygon;
     }
 
-    private Polygon2DTess eliminateHole(Polygon2DTess exteriorPolygon, Polygon2DTess hole, Polygon2DTess resultPolygon) {
+    private Polygon2DTess eliminateHole(Polygon2DTess exteriorPolygon, Polygon2DTess hole, List<Polygon2DTess> remainingHoles, Polygon2DTess resultPolygon) {
         if (resultPolygon == null) {
             resultPolygon = new Polygon2DTess(new ArrayList<>());
         }
@@ -362,56 +360,79 @@ public class GaiaTessellator {
         List<Integer> resultConvexIndices = new ArrayList<>();
         float normalExteriorPolygon = exteriorPolygon.calculateNormal2D(resultConvexIndices);
         int extPointsCount = exteriorSortedIndices.size();
-        boolean finished = false;
-        int i = 0;
         double error = 1E-10;
-        while (!finished && i < extPointsCount) {
-            int extPointIdx = exteriorSortedIndices.get(i);
-            Point2DTess extPoint = exteriorPolygon.getPoint(extPointIdx);
 
-            // Now, find the closest point of the hole with the extPoint
-            List<Integer> holeSortedIndices = new ArrayList<>();
-            getPointsIdxSortedByDistToPoint(hole, extPoint, holeSortedIndices);
-            // use only the 1rst point
-            holePointIdx = holeSortedIndices.get(0);
-            Point2DTess holeLeftDownPoint2 = hole.getPoint(holePointIdx);
-            //-----------------------------------------------------------------------------------------------
+        // 1rst pass : for each exterior point (nearest first) try only the closest hole point.
+        // 2nd pass : for each exterior point try all the hole points (nearest first).
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < extPointsCount; i++) {
+                int extPointIdx = exteriorSortedIndices.get(i);
+                Point2DTess extPoint = exteriorPolygon.getPoint(extPointIdx);
 
-            Segment2DTess segment = new Segment2DTess(extPoint, holeLeftDownPoint2);
-            if (exteriorPolygon.isSegmentIntersectingPolygon(segment, error)) {
-                // the segment is intersecting the polygon
-                i++;
-                continue;
-            }
+                // Now, find the closest point of the hole with the extPoint
+                List<Integer> holeSortedIndices = new ArrayList<>();
+                getPointsIdxSortedByDistToPoint(hole, extPoint, holeSortedIndices);
+                int holeCandidatesCount = pass == 0 ? Math.min(1, holeSortedIndices.size()) : holeSortedIndices.size();
+                for (int j = pass == 0 ? 0 : 1; j < holeCandidatesCount; j++) {
+                    holePointIdx = holeSortedIndices.get(j);
+                    Point2DTess holePoint = hole.getPoint(holePointIdx);
 
-            // the segment is not intersecting the polygon
-            // now, check if the segment is intersecting the hole
-            if (!hole.isSegmentIntersectingPolygon(segment, error)) {
-                // the segment is intersecting the hole
-                // eliminate the hole by split the segment
-                Polygon2DTess resultPolygonAux = new Polygon2DTess(new ArrayList<>());
-                eliminateHoleBySplitSegment(exteriorPolygon, hole, extPointIdx, holePointIdx, resultPolygonAux);
+                    Segment2DTess segment = new Segment2DTess(extPoint, holePoint);
+                    if (!isValidBridge(segment, exteriorPolygon, hole, remainingHoles, error)) {
+                        continue;
+                    }
 
-                // now, check the resultPolygonAux butterfly case
-                resultConvexIndices.clear();
-                float normal = resultPolygonAux.calculateNormal2D(resultConvexIndices);
-                if (normal * normalExteriorPolygon > 0) {
-                    // the normal is positive
-                    // the resultPolygon is not butterfly
-                    finished = true;
-                    resultPolygon.points.clear();
-                    resultPolygon.points.addAll(resultPolygonAux.points);
-                    break;
+                    // eliminate the hole by split the segment
+                    Polygon2DTess resultPolygonAux = new Polygon2DTess(new ArrayList<>());
+                    eliminateHoleBySplitSegment(exteriorPolygon, hole, extPointIdx, holePointIdx, resultPolygonAux);
+
+                    // now, check the resultPolygonAux butterfly case
+                    resultConvexIndices.clear();
+                    float normal = resultPolygonAux.calculateNormal2D(resultConvexIndices);
+                    if (normal * normalExteriorPolygon > 0) {
+                        // the resultPolygon is not butterfly
+                        resultPolygon.points.clear();
+                        resultPolygon.points.addAll(resultPolygonAux.points);
+                        return resultPolygon;
+                    }
                 }
             }
-            i++;
         }
 
-        if (!finished) {
-            return exteriorPolygon;
-        }
+        log.warn("No valid bridge found to eliminate a hole ({} points), the hole is ignored.", hole.getPointsCount());
+        return exteriorPolygon;
+    }
 
-        return resultPolygon;
+    /**
+     * The bridge segment must not cross the current exterior polygon (that contains the already merged holes), the hole itself,
+     * nor touch any of the holes that are not merged yet.
+     */
+    private boolean isValidBridge(Segment2DTess segment, Polygon2DTess exteriorPolygon, Polygon2DTess hole, List<Polygon2DTess> remainingHoles, double error) {
+        if (exteriorPolygon.isSegmentIntersectingPolygon(segment, error)) {
+            return false;
+        }
+        if (hole.isSegmentIntersectingPolygon(segment, error)) {
+            return false;
+        }
+        if (remainingHoles != null) {
+            Point2DTess intersectionPoint = new Point2DTess(null, null, null);
+            Segment2DTess holeSegment = new Segment2DTess(null, null);
+            for (Polygon2DTess remainingHole : remainingHoles) {
+                if (remainingHole == hole) {
+                    continue;
+                }
+                int pointsCount = remainingHole.getPointsCount();
+                for (int i = 0; i < pointsCount; i++) {
+                    holeSegment.setPoint1(remainingHole.getPoint(i));
+                    holeSegment.setPoint2(remainingHole.getPoint((i + 1) % pointsCount));
+                    // the bridge endpoints never belong to a remaining hole, so any contact is invalid
+                    if (holeSegment.intersectionWithSegment(segment, intersectionPoint, error) != 0) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     private void getPointsIdxSortedByDistToPoint(Polygon2DTess polygon, Point2DTess point, List<Integer> resultSortedIndices) {
@@ -422,7 +443,7 @@ public class GaiaTessellator {
             return;
         }
 
-        Map<Integer, Double> mapIdxDist = new HashMap<>();
+        Map<Integer, Double> mapIdxDist = new LinkedHashMap<>();
         for (int i = 0; i < pointsCount; i++) {
             Point2DTess point2D = points.get(i);
             if (point2D == point) {
@@ -473,21 +494,33 @@ public class GaiaTessellator {
         // check polygons sense
         GaiaRectangle exteriorBRect = exteriorPolygon.getBoundingRectangle();
         Vector2d extMinPoint = exteriorBRect.getLeftBottomPoint();
-        TreeMap<Double, Polygon2DTess> mapDistHolePolygon = new TreeMap<>();
+        // Note : a list (not a map keyed by distance) so that holes at the same distance are all kept
+        List<Polygon2DTess> sortedPolygons = new ArrayList<>();
+        Map<Polygon2DTess, Double> mapHoleSquareDist = new IdentityHashMap<>();
 
         for (Polygon2DTess hole : interiorPolygons) {
+            if (hole == null || hole.getPointsCount() < 3 || hole.calculateNormal2D(new ArrayList<>()) == 0.0f) {
+                // empty or degenerate hole (less than 3 points, or zero area)
+                continue;
+            }
             int mostLeftDownPointIdx = hole.getMostLeftDownPoint2DIdx();
+            if (mostLeftDownPointIdx < 0) {
+                continue;
+            }
             Point2DTess mostLeftDownPoint = hole.getPoint(mostLeftDownPointIdx);
 
             double squareDist = extMinPoint.distanceSquared(mostLeftDownPoint.getPoint()); // original
-            mapDistHolePolygon.put(squareDist, hole);
+            mapHoleSquareDist.put(hole, squareDist);
+            sortedPolygons.add(hole);
         }
 
-        // must sort the mapDistHolePolygon from small to big squaredDist
-        List<Polygon2DTess> sortedPolygons = mapDistHolePolygon.values().stream().collect(Collectors.toList());
+        // must sort the holes from small to big squaredDist
+        sortedPolygons.sort(Comparator.comparingDouble(mapHoleSquareDist::get));
 
+        List<Polygon2DTess> remainingHoles = new ArrayList<>(sortedPolygons);
         for (Polygon2DTess hole : sortedPolygons) {
-            exteriorPolygon = eliminateHole(exteriorPolygon, hole, null);
+            remainingHoles.remove(0);
+            exteriorPolygon = eliminateHole(exteriorPolygon, hole, remainingHoles, null);
         }
 
         List<Polygon2DTess> resultConvexPolygons = new ArrayList<>();
@@ -497,7 +530,7 @@ public class GaiaTessellator {
         // Make maps & Arrays
         int extPointsCount = exteriorPolygon.getPoints().size();
         // make map <originalPoints3d, originalPoint3d>
-        Map<Vector3d, Vector3d> mapOriginalPoint2DOriginalPoint = new HashMap<>();
+        Map<Vector3d, Vector3d> mapOriginalPoint2DOriginalPoint = new LinkedHashMap<>();
         for (int i = 0; i < extPointsCount; i++) {
             Point2DTess point2D = exteriorPolygon.getPoint(i);
             Vector3d originalPoint = point2D.getParentPoint();
@@ -508,7 +541,7 @@ public class GaiaTessellator {
         List<Vector3d> originalPoints3d = new ArrayList<>(mapOriginalPoint2DOriginalPoint.keySet());
 
         // make map <originalPoint3d, idx>
-        Map<Vector3d, Integer> mapOriginalPoint2DIdx = new HashMap<>();
+        Map<Vector3d, Integer> mapOriginalPoint2DIdx = new LinkedHashMap<>();
         int originalPoints3dCount = originalPoints3d.size();
         for (int i = 0; i < originalPoints3dCount; i++) {
             Vector3d originalPoint = originalPoints3d.get(i);
@@ -546,7 +579,7 @@ public class GaiaTessellator {
             return;
         }
 
-        Map<Integer, Double> mapIdxDist = new HashMap<>();
+        Map<Integer, Double> mapIdxDist = new LinkedHashMap<>();
         for (int i = 0; i < pointsCount; i++) {
             Point2DTess point2D = points.get(i);
             if (point2D == point) {
@@ -562,6 +595,15 @@ public class GaiaTessellator {
     }
 
     public void tessellate2D(Polygon2DTess polygon2D, List<Polygon2DTess> resultConvexPolygons) {
+        // iterative (explicit stack) instead of recursive, to avoid StackOverflowError with polygons of thousands of vertices
+        Deque<Polygon2DTess> pendingPolygons = new ArrayDeque<>();
+        pendingPolygons.push(polygon2D);
+        while (!pendingPolygons.isEmpty()) {
+            tessellate2DStep(pendingPolygons.pop(), resultConvexPolygons, pendingPolygons);
+        }
+    }
+
+    private void tessellate2DStep(Polygon2DTess polygon2D, List<Polygon2DTess> resultConvexPolygons, Deque<Polygon2DTess> pendingPolygons) {
         // 1rst, must know the normal of the polygon to project the polygon to a plane and resolve the tessellation in 2d
         List<Integer> concaveIndices = new ArrayList<>();
         float normal = polygon2D.calculateNormal2D(concaveIndices);
@@ -627,18 +669,13 @@ public class GaiaTessellator {
 
                 if (normalA == normal && normalB == normal) {
                     // the polygon was splitted successfully
-                    // now check if the polygonA is convex
-                    if (concaveIndicesA.isEmpty()) {
+                    // polygonA is processed before polygonB (same order as the former recursion)
+                    if (concaveIndicesA.isEmpty() && concaveIndicesB.isEmpty()) {
                         resultConvexPolygons.add(polygonA);
-                    } else {
-                        tessellate2D(polygonA, resultConvexPolygons);
-                    }
-
-                    // now check if the polygonB is convex
-                    if (concaveIndicesB.isEmpty()) {
                         resultConvexPolygons.add(polygonB);
                     } else {
-                        tessellate2D(polygonB, resultConvexPolygons);
+                        pendingPolygons.push(polygonB);
+                        pendingPolygons.push(polygonA);
                     }
 
                     finded = true;
@@ -647,6 +684,10 @@ public class GaiaTessellator {
             }
             i++;
         }
+
+        if (!finded) {
+            log.debug("No valid diagonal found to split a concave polygon ({} points), the polygon is ignored.", polygon2D.getPointsCount());
+        }
     }
 
     private String getBestPlaneToProject(Vector3d normal) {
@@ -654,10 +695,14 @@ public class GaiaTessellator {
         float absY = Math.abs((float) normal.y);
         float absZ = Math.abs((float) normal.z);
 
-        if (absX > absY && absX > absZ) {
+        // Note : ">=" (same as GeometryUtils.getBestPlaneToProject), a wall with |nx| == |ny| > |nz| must not be projected to XY
+        if (absX == 0.0f && absY == 0.0f && absZ == 0.0f) {
+            // degenerate (zero) normal
+            return "XY";
+        } else if (absX >= absY && absX >= absZ) {
             // the best plane is the YZ plane
             return "YZ";
-        } else if (absY > absX && absY > absZ) {
+        } else if (absY >= absX && absY >= absZ) {
             // the best plane is the XZ plane
             return "XZ";
         } else {
@@ -696,6 +741,18 @@ public class GaiaTessellator {
 
     public int getPrevIdx(int idx, int pointsCount) {
         return (idx + pointsCount - 1) % pointsCount;
+    }
+
+    /**
+     * Normal used to choose the projection plane : Newell normal (sum over all edges), robust against a nearly collinear start vertex.
+     * Falls back to calculateFastNormal3D when the Newell normal is degenerate.
+     */
+    public void calculateProjectionNormal3D(List<Vector3d> polygon, Vector3d resultNormal) {
+        GeometryUtils.calculateNewellNormal3D(polygon, resultNormal);
+        if (!isValidVector(resultNormal) || !Double.isFinite(resultNormal.x) || !Double.isFinite(resultNormal.y) || !Double.isFinite(resultNormal.z)) {
+            resultNormal.set(0.0, 0.0, 0.0);
+            calculateFastNormal3D(polygon, resultNormal);
+        }
     }
 
     public void calculateFastNormal3D(List<Vector3d> polygon, Vector3d resultNormal) {
@@ -784,7 +841,7 @@ public class GaiaTessellator {
             cross.normalize();
 
             double dotProd = v1.dot(v2);
-            double angRad = Math.acos(dotProd); // because v1 and v2 are normalized
+            double angRad = Math.acos(Math.max(-1.0, Math.min(1.0, dotProd))); // because v1 and v2 are normalized (clamped against rounding)
 
             resultNormal.add(cross.x * angRad, cross.y * angRad, cross.z * angRad);
         }

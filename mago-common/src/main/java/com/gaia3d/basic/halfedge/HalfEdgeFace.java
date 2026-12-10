@@ -212,7 +212,7 @@ public class HalfEdgeFace implements Serializable {
         }
 
         List<HalfEdgeVertex> vertices = this.getVertices(null, null);
-        Map<HalfEdgeVertex, HalfEdgeVertex> vertexMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> vertexMap = new LinkedHashMap<>();
         for (HalfEdgeVertex vertex : vertices) {
             vertexMap.put(vertex, vertex);
         }

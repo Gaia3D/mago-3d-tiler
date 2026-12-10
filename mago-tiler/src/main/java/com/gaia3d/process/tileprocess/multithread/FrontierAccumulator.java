@@ -3,12 +3,13 @@ package com.gaia3d.process.tileprocess.multithread;
 import org.joml.Vector3d;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class FrontierAccumulator {
     private final Map<Integer, PositionAccumulator>
             positionsByTile =
-            new HashMap<>();
+            new LinkedHashMap<>();
 
     private void add(
             Vector3d position,

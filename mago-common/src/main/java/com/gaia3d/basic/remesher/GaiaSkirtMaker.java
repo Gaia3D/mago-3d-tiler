@@ -147,8 +147,8 @@ public class GaiaSkirtMaker {
 
         GaiaSurface skirtSurface = new GaiaSurface();
 
-        Map<Integer, Integer> originalToSkirt = new HashMap<>();
-        Set<Long> createdEdges = new HashSet<>();
+        Map<Integer, Integer> originalToSkirt = new LinkedHashMap<>();
+        Set<Long> createdEdges = new LinkedHashSet<>();
 
         int frontierEdgeCandidates = 0;
         int bboxEdgeCandidates = 0;

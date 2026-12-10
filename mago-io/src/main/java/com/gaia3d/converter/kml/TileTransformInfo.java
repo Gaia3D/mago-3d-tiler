@@ -1,6 +1,7 @@
 package com.gaia3d.converter.kml;
 
 import lombok.*;
+import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
 import java.util.Map;
@@ -34,4 +35,16 @@ public class TileTransformInfo {
 
     private String href;
     private Map<String, String> properties;
+
+    /**
+     * The KML orientation as a rotation in the east-north-up frame of the placement, for a model whose +Z is up and
+     * whose +Y faces north at heading 0. KML rotations are clockwise around their axis and applied in the order roll
+     * (Y), tilt (X), heading (Z).
+     */
+    public Matrix4d toOrientationMatrix() {
+        return new Matrix4d()
+                .rotateZ(-Math.toRadians(heading))
+                .rotateX(-Math.toRadians(tilt))
+                .rotateY(-Math.toRadians(roll));
+    }
 }
