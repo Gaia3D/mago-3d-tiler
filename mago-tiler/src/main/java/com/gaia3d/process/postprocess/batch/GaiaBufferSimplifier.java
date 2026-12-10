@@ -30,26 +30,36 @@ public class GaiaBufferSimplifier {
 
     private final double tolerance;
     private final double minimumReduction;
+    private final double minNormalDot;
 
     /**
      * @param tolerance        maximum distance, in buffer units (meters), between the simplified and the original surface
      * @param minimumReduction keep the buffer unchanged when fewer than this share of triangles would be removed
      */
     public GaiaBufferSimplifier(double tolerance, double minimumReduction) {
-        this.tolerance = tolerance;
-        this.minimumReduction = minimumReduction;
+        this(tolerance, minimumReduction, MIN_FLIP_DOT);
     }
 
     /**
-     * A REPLACE content of a coarser LOD is shown while its geometric error is acceptable, so its geometry is
-     * simplified within a share of that error; leaves (LOD0) and ADD contents keep the full geometry.
+     * @param minNormalDot a collapse is refused when it turns a remaining face further than this cosine
+     */
+    public GaiaBufferSimplifier(double tolerance, double minimumReduction, double minNormalDot) {
+        this.tolerance = tolerance;
+        this.minimumReduction = minimumReduction;
+        this.minNormalDot = Math.max(MIN_FLIP_DOT, minNormalDot);
+    }
+
+    /**
+     * A REPLACE content of a coarser LOD only merges its flat regions (coplanar faces), so the shape and shading do
+     * not change; leaves (LOD0) and ADD contents keep the full geometry. Simplifying within a share of the geometric
+     * error flattened pitched roofs and broke the shading of thin models.
      */
     public static void simplifyForLod(GaiaSet batchedSet, LevelOfDetail lod) {
         if (batchedSet == null || lod == null || GlobalOptions.getInstance().isRefineAdd() || lod.getGeometricError() <= 0) {
             return;
         }
-        GaiaBufferSimplifier simplifier = new GaiaBufferSimplifier(lod.getGeometricError() * GlobalConstants.LOD_SIMPLIFY_ERROR_RATIO,
-                GlobalConstants.LOD_SIMPLIFY_MIN_REDUCTION);
+        GaiaBufferSimplifier simplifier = new GaiaBufferSimplifier(GlobalConstants.LOD_SIMPLIFY_FLAT_TOLERANCE,
+                GlobalConstants.LOD_SIMPLIFY_MIN_REDUCTION, GlobalConstants.LOD_SIMPLIFY_FLAT_MIN_NORMAL_DOT);
         List<GaiaBufferDataSet> dataSets = batchedSet.getBufferDataList();
         List<Plan> plans = new ArrayList<>(dataSets.size());
         int before = 0, after = 0;
@@ -121,6 +131,7 @@ public class GaiaBufferSimplifier {
 
         int[] welded = weld(dataSet, vertexCount);
         Mesh mesh = new Mesh(positions, floats(buffers.get(AttributeType.NORMAL)), welded, indices);
+        mesh.minNormalDot = minNormalDot;
         int before = mesh.liveTriangleCount();
         mesh.collapse(tolerance * tolerance);
         int after = mesh.liveTriangleCount();
@@ -277,6 +288,7 @@ public class GaiaBufferSimplifier {
      * corner still points at a vertex of the original buffer.
      */
     private static final class Mesh {
+        private double minNormalDot = MIN_FLIP_DOT;
         private final float[] positions;
         private final float[] normals;
         private final int[] welded;
@@ -465,7 +477,7 @@ public class GaiaBufferSimplifier {
         }
 
         /**
-         * Moving {@code from} onto {@code to} must not flip or collapse any remaining face of {@code from}, and the
+         * Moving {@code from} onto {@code to} must not turn any remaining face of {@code from} past the normal limit, and the
          * two must not share more neighbors than the two faces of their edge (which would pinch the surface).
          */
         private boolean canCollapse(int from, int to) {
@@ -483,7 +495,7 @@ public class GaiaBufferSimplifier {
                 if (before == null || after == null) {
                     return false;
                 }
-                if (before[0] * after[0] + before[1] * after[1] + before[2] * after[2] < MIN_FLIP_DOT) {
+                if (before[0] * after[0] + before[1] * after[1] + before[2] * after[2] < minNormalDot) {
                     return false;
                 }
             }
