@@ -6,12 +6,15 @@ import com.gaia3d.basic.geometry.parametric.GaiaSurfaceModel;
 import com.gaia3d.basic.model.*;
 import com.gaia3d.basic.temp.GaiaSceneTempGroup;
 import com.gaia3d.basic.types.Classification;
+import com.gaia3d.basic.types.TextureType;
 import com.gaia3d.converter.AbstractGeometryConverter;
 import com.gaia3d.converter.Converter;
 import com.gaia3d.converter.Parametric3DOptions;
+import com.gaia3d.converter.citygml.CityGmlAppearances.SurfaceAppearance;
 import com.gaia3d.util.GlobeUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.citygml4j.core.model.appearance.X3DMaterial;
 import org.citygml4j.core.model.bridge.Bridge;
 import org.citygml4j.core.model.bridge.BridgeFurniture;
 import org.citygml4j.core.model.bridge.BridgeInstallation;
@@ -39,13 +42,16 @@ import org.citygml4j.core.model.vegetation.SolitaryVegetationObject;
 import org.citygml4j.core.model.waterbody.WaterBody;
 import org.citygml4j.core.model.waterbody.WaterGroundSurface;
 import org.citygml4j.core.model.waterbody.WaterSurface;
+import org.citygml4j.core.util.reference.DefaultReferenceResolver;
 import org.citygml4j.xml.CityGMLContext;
 import org.citygml4j.xml.CityGMLContextException;
 import org.citygml4j.xml.reader.CityGMLInputFactory;
 import org.citygml4j.xml.reader.CityGMLReadException;
 import org.citygml4j.xml.reader.CityGMLReader;
 import org.joml.Matrix4d;
+import org.joml.Vector2d;
 import org.joml.Vector3d;
+import org.joml.Vector4d;
 import org.locationtech.proj4j.CoordinateReferenceSystem;
 import org.locationtech.proj4j.ProjCoordinate;
 import org.xmlobjects.builder.ObjectBuildException;
@@ -62,12 +68,20 @@ import org.xmlobjects.gml.model.geometry.primitives.*;
 import org.xmlobjects.model.Child;
 
 import javax.xml.namespace.QName;
+import java.io.BufferedInputStream;
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -97,13 +111,15 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
 
     protected List<GaiaScene> convert(File file) {
         List<GaiaScene> scenes = new ArrayList<>();
-        try {
+        // the reader does not close a stream it opened itself, which keeps the file locked on Windows
+        try (InputStream stream = new BufferedInputStream(Files.newInputStream(file.toPath()))) {
             CityGMLContext context = CityGMLContext.newInstance();
             CityGMLInputFactory factory = context.createCityGMLInputFactory();
-            CityGMLReader reader = factory.createCityGMLReader(file);
+            CityGMLReader reader = factory.createCityGMLReader(file.toURI().toString(), stream);
 
             while (reader.hasNext()) {
                 CityModel cityModel = (CityModel) reader.next();
+                SurfaceReferences references = new SurfaceReferences(CityGmlAppearances.of(cityModel));
                 List<List<GaiaSurfaceModel>> buildingSurfacesList = new ArrayList<>();
                 List<AbstractCityObjectProperty> cityObjectMembers = cityModel.getCityObjectMembers();
                 for (AbstractCityObjectProperty cityObjectProperty : cityObjectMembers) {
@@ -115,16 +131,18 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
                         if (solid == null) {
                             log.error("[ERROR] No solid found for city object: {}", cityObject.getId());
                         } else {
-                            buildingSurfacesList.add(convertSolidSurfaceProperty(cityObject, solid));
+                            buildingSurfacesList.add(convertSolidSurfaceProperty(cityObject, solid, references));
                         }
                     }
 
                     List<MultiSurfaceProperty> multiSurfaceProperties = extractMultiSurfaceProperty(cityObject);
                     for (MultiSurfaceProperty multiSurfaceProperty : multiSurfaceProperties) {
-                        buildingSurfacesList.add(convertMultiSurfaceProperty(cityObject, multiSurfaceProperty));
+                        buildingSurfacesList.add(convertMultiSurfaceProperty(cityObject, multiSurfaceProperty, references));
                     }
 
                 }
+                buildingSurfacesList.addAll(convertUnresolvedReferences(cityModel, references));
+                references.log(file);
 
                 DefaultSceneFactory defaultSceneFactory = new DefaultSceneFactory();
 
@@ -151,9 +169,11 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
                     Matrix4d transformMatrixInv = new Matrix4d(transformMatrix).invert();
 
                     CoordinateReferenceSystem crs = options.getSourceCrs();
+                    Map<Object, GaiaMaterial> appearanceMaterials = new HashMap<>();
 
                     for (GaiaSurfaceModel buildingSurface : surfaces) {
                         GaiaMaterial material = getMaterialByClassification(scene.getMaterials(), buildingSurface.getClassification());
+                        SurfaceAppearance appearance = references.surfaceAppearances.get(buildingSurface);
 
                         // Check if buildingSurface has holes
                         List<List<Vector3d>> interiorPolygons = buildingSurface.getInteriorPositions();
@@ -185,6 +205,7 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
 
                             GaiaPrimitive primitive = createPrimitiveFromPolygons(polygons);
 
+                            material = applyAppearance(scene, appearance, polygons, primitive, material, appearanceMaterials, file, references.appearances);
                             primitive.setMaterialIndex(material.getId());
                             if (primitive.getSurfaces().isEmpty() || primitive.getVertices().size() < 3) {
                                 log.debug("Invalid Geometry : {}", buildingSurface.getId());
@@ -233,6 +254,10 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
                                 continue;
                             }
 
+                            List<List<Vector3d>> rings = new ArrayList<>();
+                            rings.add(exteriorPolygonLocal);
+                            rings.addAll(interiorPolygonsLocal);
+                            material = applyAppearance(scene, appearance, rings, primitive, material, appearanceMaterials, file, references.appearances);
                             primitive.setMaterialIndex(material.getId());
                             mesh.getPrimitives().add(primitive);
                             rootNode.getChildren().add(node);
@@ -251,9 +276,10 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
                     }
                     scenes.add(scene);
                 }
+                references.appearances.log(file);
             }
             reader.close();
-        } catch (CityGMLContextException | CityGMLReadException e) {
+        } catch (CityGMLContextException | CityGMLReadException | IOException e) {
             log.error("[ERROR] Failed to read citygml file: {}", file.getName());
             throw new RuntimeException(e);
         }
@@ -261,7 +287,90 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
         return scenes;
     }
 
-    private List<GaiaSurfaceModel> convertSolidSurfaceProperty(AbstractCityObject cityObject, AbstractSolid abstractSolid) {
+    /**
+     * Material of a surface from its CityGML appearance: the texture with the texture coordinates set on the primitive,
+     * else the X3D material, else the classification material.
+     */
+    private GaiaMaterial applyAppearance(GaiaScene scene, SurfaceAppearance appearance, List<List<Vector3d>> rings, GaiaPrimitive primitive,
+                                         GaiaMaterial classificationMaterial, Map<Object, GaiaMaterial> materials, File file, CityGmlAppearances appearances) {
+        if (appearance == null) {
+            return classificationMaterial;
+        }
+        if (appearance.hasTexture() && appearances.matches(appearance, rings)) {
+            File folder = file.getAbsoluteFile().getParentFile();
+            String texturePath = appearances.resolveImage(folder, appearance.imageUri());
+            if (texturePath != null) {
+                applyTexCoords(primitive, rings, appearance.ringTexCoords());
+                appearances.countTextured();
+                return materials.computeIfAbsent(texturePath, key -> addMaterial(scene, appearance.imageUri(), new Vector4d(1.0, 1.0, 1.0, 1.0), folder, texturePath));
+            }
+        }
+        X3DMaterial x3dMaterial = appearance.material();
+        if (x3dMaterial != null) {
+            appearances.countColored();
+            return materials.computeIfAbsent(x3dMaterial, key -> addMaterial(scene, "x3d-material", getColor(x3dMaterial), null, null));
+        }
+        return classificationMaterial;
+    }
+
+    private GaiaMaterial addMaterial(GaiaScene scene, String name, Vector4d color, File folder, String texturePath) {
+        GaiaMaterial material = new GaiaMaterial();
+        material.setId(scene.getMaterials().size());
+        material.setName(name);
+        material.setDiffuseColor(color);
+        material.setBlend(color.w < 1.0);
+        List<GaiaTexture> textures = new ArrayList<>();
+        if (texturePath != null) {
+            GaiaTexture texture = new GaiaTexture();
+            texture.setType(TextureType.DIFFUSE);
+            texture.setParentPath(folder.getAbsolutePath());
+            texture.setPath(texturePath);
+            textures.add(texture);
+        }
+        material.getTextures().put(TextureType.DIFFUSE, textures);
+        scene.getMaterials().add(material);
+        return material;
+    }
+
+    private Vector4d getColor(X3DMaterial material) {
+        // X3D defaults: diffuse 0.8, transparency 0
+        double red = 0.8, green = 0.8, blue = 0.8;
+        if (material.isSetDiffuseColor()) {
+            red = material.getDiffuseColor().getRed();
+            green = material.getDiffuseColor().getGreen();
+            blue = material.getDiffuseColor().getBlue();
+        }
+        double transparency = material.isSetTransparency() ? material.getTransparency() : 0.0;
+        return new Vector4d(red, green, blue, 1.0 - transparency);
+    }
+
+    /**
+     * Gives each vertex the texture coordinate of the nearest ring position, since tessellation keeps the ring
+     * positions but may drop or reorder them.
+     */
+    private void applyTexCoords(GaiaPrimitive primitive, List<List<Vector3d>> rings, List<List<Double>> ringTexCoords) {
+        for (GaiaVertex vertex : primitive.getVertices()) {
+            Vector3d position = vertex.getPosition();
+            double nearest = Double.MAX_VALUE;
+            double u = 0.0, v = 0.0;
+            for (int r = 0; r < rings.size(); r++) {
+                List<Vector3d> ring = rings.get(r);
+                List<Double> texCoords = ringTexCoords.get(r);
+                int count = Math.min(ring.size(), texCoords.size() / 2);
+                for (int i = 0; i < count; i++) {
+                    double distance = ring.get(i).distanceSquared(position);
+                    if (distance < nearest) {
+                        nearest = distance;
+                        u = texCoords.get(i * 2);
+                        v = texCoords.get(i * 2 + 1);
+                    }
+                }
+            }
+            vertex.setTexcoords(new Vector2d(u, v));
+        }
+    }
+
+    private List<GaiaSurfaceModel> convertSolidSurfaceProperty(AbstractCityObject cityObject, AbstractSolid abstractSolid, SurfaceReferences references) {
         List<GaiaSurfaceModel> buildingSurfaces = new ArrayList<>();
 
         List<Solid> solids = new ArrayList<>();
@@ -290,13 +399,13 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
             }
             Classification classification = getClassification(cityObject);
             List<SurfaceProperty> surfaceProperties = shell.getSurfaceMembers();
-            List<GaiaSurfaceModel> compositeSurfaces = convertSurfaceProperty(cityObject, classification, surfaceProperties);
+            List<GaiaSurfaceModel> compositeSurfaces = convertSurfaceProperty(cityObject, classification, surfaceProperties, references);
             buildingSurfaces.addAll(compositeSurfaces);
         }
         return buildingSurfaces;
     }
 
-    private List<GaiaSurfaceModel> convertMultiSurfaceProperty(AbstractCityObject cityObject, MultiSurfaceProperty multiSurfaceProperty) {
+    private List<GaiaSurfaceModel> convertMultiSurfaceProperty(AbstractCityObject cityObject, MultiSurfaceProperty multiSurfaceProperty, SurfaceReferences references) {
         List<GaiaSurfaceModel> buildingSurfaces = new ArrayList<>();
 
         MultiSurface multiSurface = multiSurfaceProperty.getObject();
@@ -335,7 +444,7 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
             //classification = Classification.WALL;
             log.info("Parent is not AbstractSpaceBoundary or AbstractCityObject:");
         }
-        buildingSurfaces = convertSurfaceProperty(cityObject, classification, surfaceProperties);
+        buildingSurfaces = convertSurfaceProperty(cityObject, classification, surfaceProperties, references);
         return buildingSurfaces;
     }
 
@@ -395,23 +504,29 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
         return polygon;
     }
 
-    private List<GaiaSurfaceModel> convertSurfaceProperty(AbstractCityObject cityObject, Classification classification, List<SurfaceProperty> surfaceProperties) {
+    private List<GaiaSurfaceModel> convertSurfaceProperty(AbstractCityObject cityObject, Classification classification, List<SurfaceProperty> surfaceProperties, SurfaceReferences references) {
         List<GaiaSurfaceModel> buildingSurfaces = new ArrayList<>();
         int surfaceCount = surfaceProperties.size();
         for (SurfaceProperty surfaceProperty : surfaceProperties) {
             AbstractSurface abstractSurface = surfaceProperty.getObject();
             if (abstractSurface instanceof CompositeSurface compositeSurface) {
-                List<GaiaSurfaceModel> compositeSurfaces = convertSurfaceProperty(cityObject, classification, compositeSurface.getSurfaceMembers());
+                List<GaiaSurfaceModel> compositeSurfaces = convertSurfaceProperty(cityObject, classification, compositeSurface.getSurfaceMembers(), references);
                 buildingSurfaces.addAll(compositeSurfaces);
                 continue;
             }
 
             List<LinearRing> interiorRings = new ArrayList<>();
             LinearRing exteriorLinearRing = null;
+            Polygon sourcePolygon = null;
             if (abstractSurface == null) {
-                log.error("[ERROR] No surface found for city object: {}", cityObject.getId());
+                // xlink:href to a surface defined elsewhere, converted there or in convertUnresolvedReferences
+                references.addReference(cityObject, classification, surfaceProperty.getHref());
                 continue;
             } else if (abstractSurface instanceof Polygon polygon) {
+                if (!references.markConverted(polygon.getId())) {
+                    continue;
+                }
+                sourcePolygon = polygon;
                 exteriorLinearRing = (LinearRing) polygon.getExterior().getObject();
                 polygon.getInterior().forEach(interior -> {
                     interiorRings.add((LinearRing) interior.getObject());
@@ -442,6 +557,14 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
             properties.put("name", cityObject.getId());
             GaiaSurfaceModel gaiaBuildingSurface = GaiaSurfaceModel.builder().id(cityObject.getId()).name(cityObject.getId()).exteriorPositions(vec3Polygon).interiorPositions(vec3InteriorPolygons).boundingBox(boundingBox).classification(classification).properties(properties).build();
             buildingSurfaces.add(gaiaBuildingSurface);
+
+            List<LinearRing> rings = new ArrayList<>();
+            rings.add(exteriorLinearRing);
+            rings.addAll(interiorRings);
+            SurfaceAppearance appearance = references.appearances.find(sourcePolygon, rings);
+            if (appearance != null) {
+                references.surfaceAppearances.put(gaiaBuildingSurface, appearance);
+            }
         }
         return buildingSurfaces;
     }
@@ -1101,6 +1224,93 @@ public class CityGmlConverter extends AbstractGeometryConverter implements Conve
         }
 
         return multiSurfaces;
+    }
+
+    /**
+     * Converts the referenced surfaces that no other property of the city model has converted, so a surface given
+     * only by xlink:href is not lost and one given inline and by reference is not converted twice.
+     */
+    private List<List<GaiaSurfaceModel>> convertUnresolvedReferences(CityModel cityModel, SurfaceReferences references) {
+        List<List<GaiaSurfaceModel>> result = new ArrayList<>();
+        Map<String, AbstractSurface> surfacesById = null;
+        for (Map.Entry<AbstractCityObject, List<SurfaceReference>> entry : references.pending.entrySet()) {
+            List<GaiaSurfaceModel> surfaces = new ArrayList<>();
+            for (SurfaceReference reference : entry.getValue()) {
+                if (reference.id() == null || references.isConverted(reference.id())) {
+                    continue;
+                }
+                if (surfacesById == null) {
+                    surfacesById = REFERENCE_RESOLVER.getObjectsById(AbstractSurface.class, cityModel);
+                }
+                AbstractSurface surface = surfacesById.get(reference.id());
+                if (surface == null) {
+                    references.missingCount++;
+                    log.debug("[CityGML] Surface reference not found: #{} in {}", reference.id(), entry.getKey().getId());
+                    continue;
+                }
+                SurfaceProperty surfaceProperty = new SurfaceProperty();
+                surfaceProperty.setInlineObject(surface);
+                List<GaiaSurfaceModel> converted = convertSurfaceProperty(entry.getKey(), reference.classification(), List.of(surfaceProperty), references);
+                references.resolvedCount += converted.size();
+                surfaces.addAll(converted);
+            }
+            if (!surfaces.isEmpty()) {
+                result.add(surfaces);
+            }
+        }
+        return result;
+    }
+
+    private static final DefaultReferenceResolver REFERENCE_RESOLVER = DefaultReferenceResolver.newInstance();
+
+    private record SurfaceReference(Classification classification, String id) {
+    }
+
+    /**
+     * Surfaces converted so far in one city model, by gml:id, and the xlink:href surface members not yet converted.
+     */
+    private static class SurfaceReferences {
+        private final CityGmlAppearances appearances;
+        private final Map<GaiaSurfaceModel, SurfaceAppearance> surfaceAppearances = new IdentityHashMap<>();
+        private final Set<String> convertedIds = new HashSet<>();
+        private final Map<AbstractCityObject, List<SurfaceReference>> pending = new LinkedHashMap<>();
+        private int referenceCount = 0;
+        private int duplicateCount = 0;
+        private int resolvedCount = 0;
+        private int missingCount = 0;
+
+        SurfaceReferences(CityGmlAppearances appearances) {
+            this.appearances = appearances;
+        }
+
+        void addReference(AbstractCityObject cityObject, Classification classification, String href) {
+            referenceCount++;
+            String id = href == null ? null : REFERENCE_RESOLVER.getIdFromReference(href);
+            pending.computeIfAbsent(cityObject, key -> new ArrayList<>()).add(new SurfaceReference(classification, id));
+        }
+
+        /**
+         * @return false when a surface with this id was already converted
+         */
+        boolean markConverted(String id) {
+            if (id == null || convertedIds.add(id)) {
+                return true;
+            }
+            duplicateCount++;
+            return false;
+        }
+
+        boolean isConverted(String id) {
+            return convertedIds.contains(id);
+        }
+
+        void log(File file) {
+            if (referenceCount == 0 && duplicateCount == 0) {
+                return;
+            }
+            log.info("[CityGML] {}: {} surface references ({} resolved, {} missing), {} duplicate surfaces skipped",
+                    file.getName(), referenceCount, resolvedCount, missingCount, duplicateCount);
+        }
     }
 
     private MultiSurfaceProperty createMultiSurfaceProperties(List<SurfaceProperty> surfaceProperties) {

@@ -20,7 +20,7 @@ import java.util.*;
 
 public final class MagoRenderableMaker {
     private final Map<String, MagoTexture2D> textureCache =
-            new HashMap<>();
+            new LinkedHashMap<>();
 
     private static int[] createFaceCodes(
             List<GaiaFace> faces

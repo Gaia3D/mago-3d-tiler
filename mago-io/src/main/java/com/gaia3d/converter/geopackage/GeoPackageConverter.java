@@ -1,5 +1,7 @@
 package com.gaia3d.converter.geopackage;
 
+import com.gaia3d.converter.FileCrs;
+import com.gaia3d.converter.TempGroupWriter;
 import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.basic.geometry.modifier.DefaultSceneFactory;
 import com.gaia3d.basic.geometry.parametric.GaiaExtrusionModel;
@@ -44,6 +46,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 public class GeoPackageConverter extends AbstractGeometryConverter implements Converter {
 
     private final Parametric3DOptions parametricOptions;
+    private FileCrs fileCrs;
 
     @Override
     public List<GaiaScene> load(String path) {
@@ -66,7 +69,6 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
         InnerRingRemover innerRingRemover = new InnerRingRemover();
 
         List<AttributeFilter> attributeFilters = parametricOptions.getAttributeFilters();
-        boolean isDefaultCrs = Objects.equals(parametricOptions.getSourceCrs(), new CRSFactory().createFromName("EPSG:3857"));
         boolean flipCoordinate = parametricOptions.isFlipCoordinate();
         String heightColumnName = parametricOptions.getHeightColumnName();
         String altitudeColumnName = parametricOptions.getAltitudeColumnName();
@@ -95,11 +97,7 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
             for (FeatureEntry featureEntry : features) {
 
                 var coordinateReferenceSystem = featureEntry.getBounds().getCoordinateReferenceSystem();
-                if (isDefaultCrs && coordinateReferenceSystem != null) {
-                    CoordinateReferenceSystem crs = GlobeUtils.convertProj4jCrsFromGeotoolsCrs(coordinateReferenceSystem);
-                    log.info(" - Coordinate Reference System : {}", crs.getName());
-                    parametricOptions.setSourceCrs(crs);
-                }
+                fileCrs().apply(coordinateReferenceSystem);
 
                 Filter filter = Filter.INCLUDE;
                 Transaction transaction = Transaction.AUTO_COMMIT;
@@ -112,36 +110,8 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
                         continue;
                     }
 
-                    if (!attributeFilters.isEmpty()) {
-                        boolean filterFlag = false;
-                        for (AttributeFilter attributeFilter : attributeFilters) {
-                            String columnName = attributeFilter.getAttributeName();
-                            String filterValue = attributeFilter.getAttributeValue();
-                            String attributeValue = castStringFromObject(feature.getAttribute(columnName), "null");
-                            if (filterValue.equals(attributeValue)) {
-                                filterFlag = true;
-                                break;
-                            }
-                        }
-                        if (!filterFlag) {
-                            continue;
-                        }
-                    }
-
-                    if (!attributeFilters.isEmpty()) {
-                        boolean filterFlag = false;
-                        for (AttributeFilter attributeFilter : attributeFilters) {
-                            String columnName = attributeFilter.getAttributeName();
-                            String filterValue = attributeFilter.getAttributeValue();
-                            String attributeValue = castStringFromObject(feature.getAttribute(columnName), "null");
-                            if (filterValue.equals(attributeValue)) {
-                                filterFlag = true;
-                                break;
-                            }
-                        }
-                        if (!filterFlag) {
-                            continue;
-                        }
+                    if (!AttributeFilter.accepts(attributeFilters, feature)) {
+                        continue;
                     }
 
                     List<Polygon> polygons = new ArrayList<>();
@@ -219,8 +189,11 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
 
                     for (Polygon polygon : polygons) {
                         if (!polygon.isValid()) {
-                            log.warn("[WARN] {} Is Invalid Polygon.", feature.getID());
-                            continue;
+                            polygon = repairPolygon(polygon);
+                            if (polygon == null) {
+                                log.warn("[WARN] {} Is Invalid Polygon.", feature.getID());
+                                continue;
+                            }
                         }
                         LineString lineString = polygon.getExteriorRing();
                         Coordinate[] outerCoordinates = lineString.getCoordinates();
@@ -266,10 +239,7 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
 
                         if (positions.size() >= 3) {
                             double height = getHeight(feature, heightColumnName, minimumHeightValue);
-                            double altitude = absoluteAltitudeValue;
-                            if (altitudeColumnName != null) {
-                                altitude = getAltitude(feature, altitudeColumnName);
-                            }
+                            double altitude = getAltitude(feature, altitudeColumnName, absoluteAltitudeValue, parametricOptions.isOverrideAltitude());
 
                             /* If the height is less than the altitude, swap the values. */
                             if (height < altitude) {
@@ -310,6 +280,7 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
 
         int sceneCount = 10000;
         List<GaiaScene> scenes = new ArrayList<>();
+        TempGroupWriter writer = new TempGroupWriter(parametricOptions.getThreadCount());
 
         DefaultSceneFactory defaultSceneFactory = new DefaultSceneFactory();
         for (GaiaExtrusionModel building : buildings) {
@@ -373,8 +344,8 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
                     gaiaScene.setOriginalPath(tempFile.toPath());
                 });
                 log.info("[{}] write temp : {}", tempName, scenes.size());
-                GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(scenes).tempFile(tempFile).build();
-                sceneTemp.minimize(tempFile);
+                GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(new ArrayList<>(scenes)).tempFile(tempFile).build();
+                writer.write(sceneTemp, tempFile);
                 sceneTemps.add(sceneTemp);
                 scenes.clear();
             }
@@ -387,10 +358,11 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
                 gaiaScene.setOriginalPath(tempFile.toPath());
             });
             log.info("[{}] write temp : {}", tempName, scenes.size());
-            GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(scenes).tempFile(tempFile).build();
-            sceneTemp.minimize(tempFile);
+            GaiaSceneTempGroup sceneTemp = GaiaSceneTempGroup.builder().tempScene(new ArrayList<>(scenes)).tempFile(tempFile).build();
+            writer.write(sceneTemp, tempFile);
             sceneTemps.add(sceneTemp);
         }
+        writer.close();
     }
 
     private void convertPipeLineStrings(List<GaiaPipeLineString> pipeLineStrings, List<GaiaSceneTempGroup> sceneTemps, File input, File output) {
@@ -518,5 +490,12 @@ public class GeoPackageConverter extends AbstractGeometryConverter implements Co
             sceneTemp.minimize(tempFile);
             sceneTemps.add(sceneTemp);
         }
+    }
+
+    private synchronized FileCrs fileCrs() {
+        if (fileCrs == null) {
+            fileCrs = new FileCrs(parametricOptions);
+        }
+        return fileCrs;
     }
 }

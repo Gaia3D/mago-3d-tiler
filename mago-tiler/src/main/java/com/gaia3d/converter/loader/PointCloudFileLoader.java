@@ -1,7 +1,6 @@
 package com.gaia3d.converter.loader;
 
 import com.gaia3d.command.mago.GlobalOptions;
-import com.gaia3d.converter.pointcloud.GaiaLasPoint;
 import com.gaia3d.converter.pointcloud.GaiaPointCloud;
 import com.gaia3d.converter.pointcloud.LasConverter;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
@@ -44,10 +43,6 @@ public class PointCloudFileLoader implements FileLoader {
 
     public GaiaPointCloud createGaiaPointCloud(File input, File tempFile) {
         return converter.readTempFileToGaiaPointCloud(input, tempFile);
-    }
-
-    public List<GaiaLasPoint> loadPointCloud(File input) {
-        return converter.readTempFile(input);
     }
 
     public List<File> loadFiles() {

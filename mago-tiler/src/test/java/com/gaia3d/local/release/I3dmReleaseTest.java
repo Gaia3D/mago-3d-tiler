@@ -223,4 +223,43 @@ class I3dmReleaseTest {
         };
         MagoTestConfig.execute(args);
     }
+
+    @Test
+    void instanced03Compressed() {
+        // 1.1 writes the tree mesh and textures once to data/instance-<hash>.bin, shared by every tile
+        String path = "I03-seoul-yeouido-gpkg";
+        String[] args = new String[]{
+                "-i", MagoTestConfig.getInputPath(path).getAbsolutePath(),
+                "-o", MagoTestConfig.getOutputPath(path).getAbsolutePath() + "-draco-ktx2",
+                "-it", "gpkg",
+                "-ot", "i3dm",
+                "-refineAdd",
+                "-instance", MagoTestConfig.getInputPath("sample-tree").getAbsolutePath() + "/billboard-tree.glb",
+                "-c", "5186",
+                "--meshCompression", "draco",
+                "--textureCompression", "ktx2",
+                "--unlit",
+        };
+        MagoTestConfig.execute(args);
+    }
+
+    @Test
+    void instanced03CompressedV10() {
+        // 1.0 shares data/instance-<lod>.glb through the i3dm glTF URI
+        String path = "I03-seoul-yeouido-gpkg";
+        String[] args = new String[]{
+                "-tilesVersion", "1.0",
+                "-i", MagoTestConfig.getInputPath(path).getAbsolutePath(),
+                "-o", MagoTestConfig.getOutputPath(path).getAbsolutePath() + "-draco-ktx2-v10",
+                "-it", "gpkg",
+                "-ot", "i3dm",
+                "-refineAdd",
+                "-instance", MagoTestConfig.getInputPath("sample-tree").getAbsolutePath() + "/billboard-tree.glb",
+                "-c", "5186",
+                "--meshCompression", "draco",
+                "--textureCompression", "ktx2",
+                "--unlit",
+        };
+        MagoTestConfig.execute(args);
+    }
 }

@@ -6,14 +6,9 @@ import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.kml.TileTransformInfo;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
-import com.gaia3d.terrain.GeoTiffTerrainHeightProvider;
-import com.gaia3d.terrain.TerrainHeightProvider;
+import com.gaia3d.terrain.HeightReference;
 import com.gaia3d.util.GlobeUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.geotools.api.geometry.Position;
-import org.geotools.coverage.grid.GridCoverage2D;
-import org.geotools.geometry.Position2D;
-import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 import org.locationtech.proj4j.CoordinateReferenceSystem;
@@ -23,16 +18,10 @@ import java.util.List;
 
 @Slf4j
 public class GaiaTranslationForPhotogrammetry implements PreProcess {
-    private final TerrainHeightProvider terrainHeightProvider;
-    private final List<GridCoverage2D> geoids;
+    private final HeightReference heightReference;
 
-    public GaiaTranslationForPhotogrammetry(List<GridCoverage2D> terrains, List<GridCoverage2D> geoids) {
-        this(new GeoTiffTerrainHeightProvider(terrains), geoids);
-    }
-
-    public GaiaTranslationForPhotogrammetry(TerrainHeightProvider terrainHeightProvider, List<GridCoverage2D> geoids) {
-        this.terrainHeightProvider = terrainHeightProvider;
-        this.geoids = geoids;
+    public GaiaTranslationForPhotogrammetry(HeightReference heightReference) {
+        this.heightReference = heightReference;
     }
 
     @Override
@@ -58,7 +47,7 @@ public class GaiaTranslationForPhotogrammetry implements PreProcess {
         bboxLC = this.transformSceneVertexPositionsToLocalCoords(gaiaScene, centerGeoCoord, bboxLC);
         Vector3d offset = globalOptions.getTranslateOffset();
         double zOffset = offset == null ? 0.0d : offset.z;
-        centerGeoCoord.z = getTerrainHeightFromCartographic(centerGeoCoord) + zOffset;
+        centerGeoCoord.z = heightReference.groundHeight(centerGeoCoord.x, centerGeoCoord.y) + zOffset;
 
         // calculate cartographic bounding box
         double[] centerCartesianWC = GlobeUtils.geographicToCartesianWgs84(centerGeoCoord.x, centerGeoCoord.y, centerGeoCoord.z);
@@ -154,8 +143,9 @@ public class GaiaTranslationForPhotogrammetry implements PreProcess {
                         if (vertices != null && !vertices.isEmpty()) {
                             for (GaiaVertex vertex : vertices) {
                                 Vector3d pos = new Vector3d(vertex.getPosition());
-                                pos.add(offset);
-                                transformMatrix.transformPosition(pos); // CRS coords
+                                // the offsets are CRS east/north/up, so they go on after the node (up-axis) transform, as in getPosition
+                                transformMatrix.transformPosition(pos);
+                                pos.add(offset); // CRS coords
 
                                 // calculate the geoCoords of the "pos"
                                 ProjCoordinate vertexSource = new ProjCoordinate(pos.x, pos.y, pos.z);
@@ -250,33 +240,5 @@ public class GaiaTranslationForPhotogrammetry implements PreProcess {
             tileTransformInfo.setPosition(position);
         }
         return tileTransformInfo;
-    }
-
-    private double getTerrainHeightFromCartographic(Vector3d cartographic) {
-        Vector3d center = new Vector3d(cartographic.x, cartographic.y, 0.0);
-        Position position = new Position2D(DefaultGeographicCRS.WGS84, center.x, center.y);
-        double resultHeight = terrainHeightProvider.sample(center.x, center.y).orElse(0.0d);
-
-        if (geoids != null && !geoids.isEmpty()) {
-            for (GridCoverage2D coverage : geoids) {
-                double[] geoidHeight = new double[1];
-                geoidHeight[0] = 0.0d;
-
-                try {
-                    coverage.evaluate(position, geoidHeight);
-                } catch (Exception e) {
-                    log.debug("[DEBUG] Failed to load geoid height. Out of range");
-                }
-
-                if (Double.isInfinite(geoidHeight[0])) {
-                    log.debug("[DEBUG] Failed to load geoid height. Infinite value encountered");
-                } else if (Double.isNaN(geoidHeight[0])) {
-                    log.debug("[DEBUG] Failed to load geoid height. NaN value encountered");
-                } else {
-                    resultHeight += geoidHeight[0];
-                }
-            }
-        }
-        return resultHeight;
     }
 }

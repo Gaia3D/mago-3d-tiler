@@ -10,7 +10,6 @@ dependencies {
     implementation "org.lwjgl:lwjgl"
     implementation "org.lwjgl:lwjgl-assimp"
     implementation "org.lwjgl:lwjgl-opengl"
-    implementation "org.lwjgl:lwjgl-glfw"
     implementation "org.lwjgl:lwjgl-stb"
     implementation "org.lwjgl:lwjgl-ktx"
 
@@ -27,26 +26,70 @@ dependencies {
     implementation "org.citygml4j:citygml4j-cityjson:3.0.0"
     implementation "com.github.mreutegg:laszip4j:0.17"
 
-    runtimeOnly "org.lwjgl:lwjgl::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-assimp::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-opengl::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-stb::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-linux"
-    runtimeOnly "org.lwjgl:lwjgl-ktx::natives-linux"
-
-    runtimeOnly "org.lwjgl:lwjgl::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-assimp::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-opengl::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-stb::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-glfw::natives-windows"
-    runtimeOnly "org.lwjgl:lwjgl-ktx::natives-windows"
+    // LWJGL natives for every platform the jar and the Docker image (amd64, arm64) run on
+    // (libktx is built without the Ericsson ETC decoder and bundled as mago-ktx in src/main/resources, see .github/workflows/libktx-natives.yml)
+    ["linux", "linux-arm64", "macos", "macos-arm64", "windows"].each { platform ->
+        ["lwjgl", "lwjgl-assimp", "lwjgl-opengl", "lwjgl-stb"].each { module ->
+            runtimeOnly "org.lwjgl:$module::natives-$platform"
+        }
+    }
 }
 
 test {
     useJUnitPlatform {
         includeTags "default"
+    }
+}
+
+// Local release checks against the dataset root (-Dmago.test.data=... or MAGO_TEST_DATA, see MagoTestConfig).
+def registerReleaseTest = { String name, String tag, String text ->
+    tasks.register(name, Test) {
+        description = text
+        group = "verification"
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+        useJUnitPlatform {
+            includeTags tag
+        }
+        maxHeapSize = providers.systemProperty("mago.test.heap").getOrElse("8g")
+        ["mago.test.data", "mago.test.output", "mago.test.ssd", "mago.test.check", "mago.test.validator", "mago.test.updateBaseline", "mago.test.cases"].each { key ->
+            def value = providers.systemProperty(key).getOrNull()
+            if (value != null) {
+                systemProperty key, value
+            }
+        }
+        outputs.upToDateWhen { false }
+        testLogging {
+            events "passed", "skipped", "failed"
+            exceptionFormat "full"
+        }
+    }
+}
+registerReleaseTest("smokeTest", "smoke", "Runs the small release cases and checks the output against the stored baseline.")
+registerReleaseTest("releaseTest", "release", "Runs all local release cases and checks each output.")
+
+// Release sample cases (D:/data/mago-tiler-sample): each case runs the executable jar in its own JVM, see ReleaseSampleTest.
+tasks.register("sampleTest", Test) {
+    description = "Runs the release sample cases from the command line with the executable jar and checks each output."
+    group = "verification"
+    dependsOn "shadowJar"
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform {
+        includeTags "sample"
+    }
+    systemProperty "mago.sample.jar", tasks.named("shadowJar").get().archiveFile.get().asFile.absolutePath
+    ["sampleRoot": "mago.sample.root", "sampleCases": "mago.sample.cases", "sampleOutput": "mago.sample.output",
+     "sampleHeap": "mago.sample.heap", "sampleValidator": "mago.sample.validator"].each { name, key ->
+        def value = providers.gradleProperty(name).getOrNull()
+        if (value != null) {
+            systemProperty key, value
+        }
+    }
+    outputs.upToDateWhen { false }
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
     }
 }
 
@@ -75,7 +118,7 @@ jar {
         attributes "Implementation-Title": "mago-3d-tiler"
         attributes "Implementation-Vendor": "Gaia3d, Inc."
         attributes "Implementation-Vendor-Id": "com.gaia3d"
-        attributes "Implementation-URL": "http://java.sun.com/products/java-media/jai/forDevelopers/jai-imageio/"
+        attributes "Implementation-URL": "https://github.com/Gaia3D/mago-3d-tiler"
     }
 }
 
@@ -126,7 +169,7 @@ shadowJar {
         attributes "Implementation-Title": "mago-3d-tiler"
         attributes "Implementation-Vendor": "Gaia3d, Inc."
         attributes "Implementation-Vendor-Id": "com.gaia3d"
-        attributes "Implementation-URL": "http://java.sun.com/products/java-media/jai/forDevelopers/jai-imageio/"
+        attributes "Implementation-URL": "https://github.com/Gaia3D/mago-3d-tiler"
     }
     from sourceSets.main.runtimeClasspath
     configurations = [project.configurations.runtimeClasspath]

@@ -7,6 +7,8 @@ import org.apache.commons.io.FileUtils;
 import org.geotools.coverage.grid.GridCoverage2D;
 
 import java.io.File;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 public interface FileLoader {
@@ -28,7 +30,10 @@ public interface FileLoader {
             boolean recursive = globalOptions.isRecursive();
             FormatType formatType = globalOptions.getInputFormat();
             String[] extensions = getExtensions(formatType);
-            return (List<File>) FileUtils.listFiles(inputFile, extensions, recursive);
+            // the file system order differs between machines (Linux keeps no name order), so sort for a stable tile order
+            List<File> files = new ArrayList<>(FileUtils.listFiles(inputFile, extensions, recursive));
+            files.sort(Comparator.comparing(File::getPath));
+            return files;
         } else {
             throw new IllegalArgumentException("Input path is neither a file nor a directory: " + globalOptions.getInputPath());
         }

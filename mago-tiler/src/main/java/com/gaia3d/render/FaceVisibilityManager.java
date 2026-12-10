@@ -16,7 +16,6 @@ public final class FaceVisibilityManager {
 
     public static final int BACKGROUND_FACE_CODE = 0xFFFFFFFF;
 
-    private static final int DEFAULT_CLASSIFIED_ID = -1;
 
     private static final int MIN_VISIBLE_INNER_POINTS = 3;
 
@@ -26,7 +25,7 @@ public final class FaceVisibilityManager {
 
     private final Map<CameraDirectionType, FaceVisibilityData> faceVisibilityDataMap = new EnumMap<>(CameraDirectionType.class);
 
-    private final Map<Integer, Set<CameraDirectionType>> mapFaceIdToInnerPointValidCameras = new HashMap<>();
+    private final Map<Integer, Set<CameraDirectionType>> mapFaceIdToInnerPointValidCameras = new LinkedHashMap<>();
 
     private static int countVisibleInnerPoints(GaiaFace face, List<GaiaVertex> vertices, Matrix4d modelViewMatrix, GaiaBoundingBox bbox, double bboxSizeX, double bboxSizeY, int[] faceCodeBuffer, int width, int height, int expectedFaceCode, int searchRadius, int requiredVisiblePoints, Vector4d transformedScratch) {
         int[] indices = face.getIndices();
@@ -296,114 +295,6 @@ public final class FaceVisibilityManager {
         accumulatePixelVisibility(direction, faceCodeBuffer);
     }
 
-    public void printInnerPointDiagnostics(GaiaScene scene) {
-        if (scene == null) {
-            return;
-        }
-
-        GaiaExtractor extractor = new GaiaExtractor();
-
-        List<GaiaPrimitive> primitives = extractor.extractAllPrimitives(scene);
-
-        if (primitives == null || primitives.isEmpty()) {
-            return;
-        }
-
-        int totalFaces = 0;
-
-        int facesWithVisiblePixels = 0;
-        int facesWithInnerCandidate = 0;
-        int facesVisibleButWithoutInnerCandidate = 0;
-        int facesWithoutVisiblePixels = 0;
-
-        int visibleFaceCameraPairs = 0;
-        int acceptedFaceCameraPairs = 0;
-        int rejectedFaceCameraPairs = 0;
-
-        for (GaiaPrimitive primitive : primitives) {
-            if (primitive == null || primitive.getSurfaces() == null) {
-
-                continue;
-            }
-
-            for (GaiaSurface surface : primitive.getSurfaces()) {
-
-                if (surface == null || surface.getFaces() == null) {
-
-                    continue;
-                }
-
-                for (GaiaFace face : surface.getFaces()) {
-                    if (face == null) {
-                        continue;
-                    }
-
-                    totalFaces++;
-
-                    int faceId = face.getId();
-
-                    boolean hasVisiblePixels = false;
-
-                    boolean hasInnerCandidate = false;
-
-                    for (Map.Entry<CameraDirectionType, FaceVisibilityData> entry : faceVisibilityDataMap.entrySet()) {
-
-                        CameraDirectionType direction = entry.getKey();
-
-                        FaceVisibilityData visibilityData = entry.getValue();
-
-                        int pixelCount = visibilityData.getPixelFaceVisibility(faceId);
-
-                        if (pixelCount <= 0) {
-                            continue;
-                        }
-
-                        hasVisiblePixels = true;
-                        visibleFaceCameraPairs++;
-
-                        if (isInnerPointCameraValid(face, direction)) {
-                            hasInnerCandidate = true;
-                            acceptedFaceCameraPairs++;
-                        } else {
-                            rejectedFaceCameraPairs++;
-                        }
-                    }
-
-                    if (!hasVisiblePixels) {
-                        facesWithoutVisiblePixels++;
-                        continue;
-                    }
-
-                    facesWithVisiblePixels++;
-
-                    if (hasInnerCandidate) {
-                        facesWithInnerCandidate++;
-                    } else {
-                        facesVisibleButWithoutInnerCandidate++;
-                    }
-                }
-            }
-        }
-
-        System.out.println("========== Inner point diagnostics ==========");
-
-        System.out.println("Total faces: " + totalFaces);
-
-        System.out.println("Faces with visible pixels: " + facesWithVisiblePixels);
-
-        System.out.println("Faces with inner candidate: " + facesWithInnerCandidate);
-
-        System.out.println("Faces visible but without inner candidate: " + facesVisibleButWithoutInnerCandidate);
-
-        System.out.println("Faces without visible pixels: " + facesWithoutVisiblePixels);
-
-        System.out.println("Visible face-camera pairs: " + visibleFaceCameraPairs);
-
-        System.out.println("Accepted face-camera pairs: " + acceptedFaceCameraPairs);
-
-        System.out.println("Rejected face-camera pairs: " + rejectedFaceCameraPairs);
-    }
-
     private void accumulatePixelVisibility(CameraDirectionType direction, int[] faceCodeBuffer) {
         FaceVisibilityData visibilityData = getFaceVisibilityData(direction);
 
@@ -417,7 +308,7 @@ public final class FaceVisibilityManager {
     }
 
     private void addInnerPointValidCamera(GaiaFace face, CameraDirectionType direction) {
-        mapFaceIdToInnerPointValidCameras.computeIfAbsent(face.getId(), ignored -> new HashSet<>()).add(direction);
+        mapFaceIdToInnerPointValidCameras.computeIfAbsent(face.getId(), ignored -> new LinkedHashSet<>()).add(direction);
     }
 
     public void clear() {
@@ -437,12 +328,12 @@ public final class FaceVisibilityManager {
     }
 
     public Map<GaiaFace, CameraDirectionType> solveCameraDirectionTypeToFaces(List<GaiaPrimitive> gaiaPrimitives) {
-        Map<GaiaFace, List<CameraDirectionCandidate>> mapFaceToCamCandidates = new HashMap<>();
-        Map<GaiaFace, Vector3d> mapFaceToNormal = new HashMap<>();
-        Map<GaiaFace, List<GaiaFace>> mapFaceToNeighbors = new HashMap<>();
+        Map<GaiaFace, List<CameraDirectionCandidate>> mapFaceToCamCandidates = new LinkedHashMap<>();
+        Map<GaiaFace, Vector3d> mapFaceToNormal = new LinkedHashMap<>();
+        Map<GaiaFace, List<GaiaFace>> mapFaceToNeighbors = new LinkedHashMap<>();
 
         if (gaiaPrimitives == null || gaiaPrimitives.isEmpty()) {
-            return new HashMap<>();
+            return new LinkedHashMap<>();
         }
 
         for (GaiaPrimitive primitive : gaiaPrimitives) {
@@ -493,8 +384,8 @@ public final class FaceVisibilityManager {
     }
 
     private Map<GaiaFace, CameraDirectionType> buildCameraIslandsByPropagation(List<GaiaFace> allFaces, Map<GaiaFace, List<CameraDirectionCandidate>> mapFaceToCamCandidates, Map<GaiaFace, List<GaiaFace>> mapFaceToNeighbors, Map<GaiaFace, Vector3d> mapFaceToNormal, double minCandidateRatio, double normalDotThreshold, int maxSeedCandidatesToTry) {
-        Map<GaiaFace, CameraDirectionType> result = new HashMap<>();
-        Set<GaiaFace> visited = new HashSet<>();
+        Map<GaiaFace, CameraDirectionType> result = new LinkedHashMap<>();
+        Set<GaiaFace> visited = new LinkedHashSet<>();
 
         for (GaiaFace seedFace : allFaces) {
             if (seedFace == null || visited.contains(seedFace)) {
@@ -525,7 +416,7 @@ public final class FaceVisibilityManager {
                     continue;
                 }
 
-                Set<GaiaFace> candidateVisited = new HashSet<>();
+                Set<GaiaFace> candidateVisited = new LinkedHashSet<>();
 
                 List<GaiaFace> island = growCameraIsland(seedFace, candidateCamera, mapFaceToCamCandidates, mapFaceToNeighbors, mapFaceToNormal, visited, candidateVisited, minCandidateRatio, normalDotThreshold);
 
@@ -564,7 +455,7 @@ public final class FaceVisibilityManager {
     }
 
     private void absorbSmallCameraComponents(List<GaiaFace> allFaces, Map<GaiaFace, List<GaiaFace>> neighborsMap, Map<GaiaFace, List<CameraDirectionCandidate>> candidatesMap, Map<GaiaFace, CameraDirectionType> cameraByFace, double minCandidateRatio, int maxSmallComponentFaces) {
-        Set<GaiaFace> visited = new HashSet<>();
+        Set<GaiaFace> visited = new LinkedHashSet<>();
 
         for (GaiaFace seed : allFaces) {
             if (seed == null || visited.contains(seed)) {
@@ -891,10 +782,10 @@ public final class FaceVisibilityManager {
     }
 
     private Map<GaiaFace, List<GaiaFace>> buildGaiaFaceNeighbors(List<GaiaFace> faces) {
-        Map<GaiaWeldedFacesFinder.EdgeKey, List<GaiaFace>> edgeToFaces = new HashMap<>();
+        Map<GaiaWeldedFacesFinder.EdgeKey, List<GaiaFace>> edgeToFaces = new LinkedHashMap<>();
 
         if (faces == null || faces.isEmpty()) {
-            return new HashMap<>();
+            return new LinkedHashMap<>();
         }
 
         for (GaiaFace face : faces) {
@@ -913,7 +804,7 @@ public final class FaceVisibilityManager {
             }
         }
 
-        Map<GaiaFace, List<GaiaFace>> faceToNeighbors = new HashMap<>();
+        Map<GaiaFace, List<GaiaFace>> faceToNeighbors = new LinkedHashMap<>();
 
         for (List<GaiaFace> edgeFaces : edgeToFaces.values()) {
             if (edgeFaces == null || edgeFaces.size() < 2) {

@@ -47,6 +47,26 @@ docker run --rm --memory=24g \
   --input /workspace/3ds-samples --output /workspace/sample-3d-tiles --inputType 3ds --crs 5186
 ```
 
+### Docker example with compression options
+Converts textured OBJ buildings with Draco geometry, KTX2 textures and unlit materials (see [Compressing Geometry and Textures](#compressing-geometry-and-textures-draco--ktx2--unlit)).
+The `LANG`, `LC_ALL` and `sun.jnu.encoding` settings keep non-ASCII (for example Korean) file and folder names intact.
+
+```bash
+docker pull gaia3d/mago-3d-tiler:1.18.0
+
+docker run --rm -e LANG=C.UTF-8 -e LC_ALL=C.UTF-8 \
+  -e "JAVA_TOOL_OPTIONS=-Xmx20g -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8" \
+  -v "/workspace:/workspace" \
+  gaia3d/mago-3d-tiler:1.18.0 \
+  -i "/workspace/obj-buildings" \
+  -o "/workspace/obj-buildings-tiles" \
+  -t /tmp/mago -it obj -r -c 5186 \
+  -mcp draco -tcp ktx2 -ul \
+  -l "/workspace/obj-buildings-tiles/tiler.log"
+```
+
+On Windows, replace the line-ending `\` with `^` in Command Prompt or with `` ` `` in PowerShell, and mount a Windows folder such as `-v "D:\data:/workspace"`.
+
 When building a custom Docker image with Jib, JVM options can be set in `mago-tiler/build.gradle`. If a custom `entrypoint` is used, include the JVM options in the entrypoint or pass them at runtime with `JAVA_TOOL_OPTIONS`.
 
 ### Using Docker Compose
@@ -87,6 +107,16 @@ or using short options
 
 ```
 java -jar mago-3d-tiler.jar -i "/data/input/sample" -o "/data/output/sample"
+```
+
+The jar runs on Windows x64, Linux x64/arm64 and macOS x64/arm64 (Apple Silicon). Building from source needs a JDK 25, not a JRE.
+
+Photogrammetry conversion (`-pg`) uses OpenGL. On a Linux server without a display, start a virtual display with `xvfb` first:
+
+```
+sudo apt-get install -y xvfb
+Xvfb :1 -screen 0 1024x768x24 &
+DISPLAY=:1 java -jar mago-3d-tiler.jar -i "/data/input/sample" -o "/data/output/sample" -pg
 ```
 
 ### JVM memory tuning
@@ -168,6 +198,7 @@ Options for general program behavior.
 | `-lt`, `--leaveTemp` |    No    | Leave temporary files                                |
 | `-r`, `--recursive`  |    No    | Recursive directory traversal                        |
 | `-m`, `--merge`      |    No    | Merge multiple `tileset.json` files                  |
+| `-mc`, `--multiThreadCount <arg>` | No | Thread count for pre/post-processing and the photogrammetry stages (Default: half of the CPU cores, at most 3) |
 
 ### Input/Output Options
 Options for input and output data paths and types. Specify `--inputType` when the input type is not detected automatically. If `--outputType` is not specified, all data except point clouds is generated as `b3dm` by default.
@@ -197,6 +228,19 @@ Options for coordinate system and coordinate transformation.
 | `-rx`, `--rotateXAxis <arg>` |    No    | Rotate X-axis in degrees               |
 | `-fc`, `--flipCoordinate`    |    No    | Flip X/Y coordinates for 2D GIS data   |
 
+How the placement options combine:
+
+| Input | Placement | `--xOffset/--yOffset/--zOffset` | Height |
+| --- | --- | --- | --- |
+| 3D model with `--crs`/`--proj` | Model coordinates are read in that CRS | Added to the model coordinates before the CRS transform (CRS units) | Model Z, plus terrain and geoid if set |
+| 3D model with `--longitude/--latitude` | Model origin is placed at that point (local meters, transverse Mercator) | Added in meters east/north/up | Model Z, plus terrain and geoid if set |
+| 3D model with neither | Model coordinates are read as `EPSG:3857` meters | Same as with `--crs` | Same as with `--crs` |
+| GIS vector (SHP, GeoJSON, GPKG, CityGML) | Feature coordinates in `--crs` or the file's CRS | Meters east/north/up after placement | Altitude/height columns, plus terrain and geoid if set |
+| KML-placed models and instances (i3dm) | KML or point feature position | Meters east/north/up | Height above ground (terrain + geoid), or the given altitude plus geoid for `altitudeMode=absolute` |
+| `--crs 4978` (ECEF) | Model coordinates are ECEF | Not applied | As given |
+
+`--crs`/`--proj` and `--longitude/--latitude` cannot be used together. `--geoid` adds the geoid undulation to every output type (batched, instanced, photogrammetry), so orthometric heights become ellipsoidal heights.
+
 ### Tileset Options
 Options for 3D Tiles tileset generation.
 
@@ -209,8 +253,8 @@ Options for 3D Tiles tileset generation.
 | `-ng`, `--minGeometricError <arg>` |    No    | Minimum geometric error                      |
 | `-mg`, `--maxGeometricError <arg>` |    No    | Maximum geometric error                      |
 | `-mp`, `--maxPoints <arg>`         |    No    | Maximum number of points per tile            |
-| `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`) or `draco` (`KHR_draco_mesh_compression`, batched models only) |
-| `-tcp`, `--textureCompression <arg>` | No     | Texture compression: `none` (Default, source JPEG/PNG) or `ktx2` (Basis Universal ETC1S with mipmaps, `KHR_texture_basisu`, about 1/8 of the GPU memory). On Windows a JDK whose `msvcp140.dll` is older than 14.40 turns `ktx2` off with a warning |
+| `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`) or `draco` (`KHR_draco_mesh_compression`, batched and instanced models) |
+| `-tcp`, `--textureCompression <arg>` | No     | Texture compression: `none` (Default, source JPEG/PNG) or `ktx2` (Basis Universal ETC1S with mipmaps, `KHR_texture_basisu`, about 1/8 of the GPU memory). |
 | `-ul`, `--unlit`                   |    No    | Write unlit materials (`KHR_materials_unlit`): textures show their own colors without scene lighting |
 | `-qt`, `--quantize`                |    No    | Deprecated, same as `--meshCompression quantize` |
 | `-tv`, `--tilesVersion <arg>`      |    No    | 3D Tiles version: `1.0` or `1.1` (Default: `1.1`) |
@@ -248,6 +292,7 @@ These options are available but may change in future releases.
 | Option                                  | Required | Description                                  |
 | --------------------------------------- | :------: | -------------------------------------------- |
 | `-pg`, `--photogrammetry`               |    No    | Compatibility-focused photogrammetry tiling  |
+| `-hdr`, `--highDynamicRange`            |    No    | Photogrammetry: balance texture exposure (HDR correction) before tiling |
 | `-sbn`, `--splitByNode`                 |    No    | Split tiles by scene graph nodes             |
 | `-cc`, `--curvatureCorrection`          |    No    | Apply ellipsoid curvature correction         |
 | `-urt`, `--updateRootTransform <arg>`   |    No    | Add 16 comma-separated transform values to the root node of `tileset.json` |
@@ -259,7 +304,6 @@ These options remain for compatibility and should be avoided in new workflows.
 
 | Option                            | Required | Description                      |
 | --------------------------------- | :------: | -------------------------------- |
-| `-mc`, `--multiThreadCount <arg>` |    No    | Deprecated thread count option   |
 | `-glb`, `--glb`                   |    No    | Deprecated GLB generation        |
 | `-igtx`, `--ignoreTextures`       |    No    | Deprecated texture ignore option |
 
@@ -318,6 +362,32 @@ java -jar mago-3d-tiler.jar --input "/input_path/kml_with_collada" --inputType "
 
 ---
 
+### Compressing Geometry and Textures (Draco / KTX2 / Unlit)
+Batched (b3dm/glb) and instanced (i3dm) models can compress their geometry and textures. The options can be combined.
+
+| Option | Extension | Effect |
+| ------ | --------- | ------ |
+| `--meshCompression draco` | `KHR_draco_mesh_compression` | Geometry about 30-40% of its original size. Positions are quantized to 16 bits, texture coordinates to 14 and colors to 8; normals and feature IDs are kept exact |
+| `--meshCompression quantize` | `KHR_mesh_quantization` | 16-bit positions and byte normals, about 10% smaller geometry; same as the former `--quantize` |
+| `--textureCompression ktx2` | `KHR_texture_basisu` | Basis Universal ETC1S textures with mipmaps, about 1/8 of the GPU memory of JPEG/PNG; conversion takes about 2.5 times longer |
+| `--unlit` | `KHR_materials_unlit` | Textures show their own colors without scene lighting, suited to photo-textured buildings |
+
+Draco applies to batched (b3dm, glb) and instanced (i3dm) models; pnts content is written uncompressed with a warning.
+Viewers must support the extensions used (CesiumJS supports all of them).
+With `-tilesVersion 1.0`, KTX2 textures are embedded in the glTF instead of the data URIs 1.0 content otherwise uses, so the viewer must support `KHR_texture_basisu` for 1.0 content as well.
+
+Smallest output and GPU memory:
+```
+java -jar mago-3d-tiler.jar --input "/input_path/obj" --output "/output_path/obj" --inputType obj --crs 5186 --meshCompression draco --textureCompression ktx2 --unlit
+```
+
+Faster conversion, geometry compression only:
+```
+java -jar mago-3d-tiler.jar --input "/input_path/obj" --output "/output_path/obj" --inputType obj --crs 5186 --meshCompression draco
+```
+
+For photogrammetry (`--photogrammetry`), `--meshCompression quantize --textureCompression ktx2 --unlit` is the tested combination.
+
 ## GPU Instance Model Conversion Cases
 
 ### Instanced 3D Model (i3dm)
@@ -329,6 +399,8 @@ When converting instance model data, the following options are available for con
 java -jar mago-3d-tiler.jar --input "/input_path/i3dm" --output "/output_path/i3dm" --outputType "i3dm"
 ```
 
+The instance model is written once and shared by every tile: 3D Tiles 1.0 tiles refer to `data/instance-<n>.glb`, and 3D Tiles 1.1 tiles keep only their instance transforms and metadata in the GLB and read the model mesh and textures from a shared `data/instance-<hash>.bin` buffer.
+
 ### Converting i3dm data to Shape
 
 To converting i3dm as a Shape file with Point geometry type, you can convert it with the following options.
@@ -337,6 +409,19 @@ You need to specify `inputType` as shp and specify the path to the instance file
 ```
 java -jar mago-3d-tiler.jar --input "/input_path/i3dm" --output "/output_path/i3dm" --inputType "shp" --outputType "i3dm" --instance "/input_path/instance.gltf"
 ```
+
+### Instance refine modes
+
+`i3dm` and `forest` output place instances over several depths. Which instances a tile shows is fixed per instance
+(by its position), so the output is the same on every run.
+
+| Mode | Option | Tiles | Where an instance appears |
+|------|--------|-------|---------------------------|
+| Density `REPLACE` | (default) | Each depth shows a spatially even subset of the instances in the tile, about four times denser than the depth above, with a more detailed model LOD. Tiles with at most 128 instances show all of them. | In its leaf tile, and in coarser tiles if it was picked for them; a child always shows what its parent showed. |
+| `ADD` | `--refineAdd` | Each depth adds instances not shown above, at full model detail. | In exactly one tile. |
+
+`forest` output uses the same modes (3D Tiles 1.0, explicit tiling), starting with a larger geometric error.
+All instances of a run use one model: KML placemarks that point at different models are rejected; convert each model's placemarks separately.
 
 ---
 ## GIS Vector Data Conversion Cases
@@ -389,10 +474,11 @@ java -jar mago-3d-tiler.jar --input "/input_path/las" --inputType "las" --output
 ## Special Conversion Cases
 
 ### Up-Axis Swap Example
-mago3dTiler converts mesh z-up axis data to y-up axis. If your original data is y-up axis, you will need to add the `--rotateXAxis <degree>` option to avoid converting it.
+mago3dTiler treats mesh data as z-up. If your original data is y-up (e.g. OBJ or 3DS exported from a y-up tool), add `--rotateXAxis 90` to stand it up.
 ```
-java -jar mago-3d-tiler.jar --input "/input_path/y-up-fbx" --inputType "fbx" --output "/output_path/y-up-fbx" --rotateXAxis "90"
+java -jar mago-3d-tiler.jar --input "/input_path/y-up-obj" --inputType "obj" --output "/output_path/y-up-obj" --rotateXAxis "90"
 ```
+FBX files declare their up axis (`UpAxis` in GlobalSettings), and since 1.18.0 it is applied automatically, so y-up FBX needs no option. `--rotateXAxis` on FBX now rotates on top of that; remove `--rotateXAxis 90` from older FBX commands. FBX units (`UnitScaleFactor`) are not applied.
 
 ### Translating Data to Origin
 When converting data that is not located at the origin, you can use the `--xOffset`, `--yOffset`, and `--zOffset` options to translate it to the origin.
@@ -416,6 +502,11 @@ The `--outputType "b3dm"` option can be omitted as below.
 ```
 java -jar mago-3d-tiler.jar --input "/input_path/photogrammetry" --output "/output_path/photogrammetry" --inputType "obj" --crs "5186" --photogrammetry
 ```
+Add `--highDynamicRange` to balance the exposure of the textures before tiling. Only the texture copies in the temp directory are changed.
+```
+java -jar mago-3d-tiler.jar --input "/input_path/photogrammetry" --output "/output_path/photogrammetry" --inputType "obj" --crs "5186" --photogrammetry --highDynamicRange
+```
+`--multiThreadCount` sets the number of threads of the photogrammetry stages (leaf decimation, cutting, LOD generation). When it is not given, the leaf decimation and cutting use 3 threads and the LOD 1-7 generation uses 4 threads. Data sets smaller than one leaf tile (25 m) are tiled with two levels (LOD 0 and LOD 1).
 
 ### Converting Large Point-Clouds Data
 When converting large point-clouds, you can use the `--pointRatio` option to adjust the percentage of conversion points from the source data as follows.

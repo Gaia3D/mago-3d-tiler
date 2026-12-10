@@ -7,6 +7,7 @@ import org.joml.Vector2d;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,7 +106,7 @@ public class TestUtils {
     public static boolean checkHalfEdgeSurface(HalfEdgeSurface halfEdgeSurface) {
         List<HalfEdgeVertex> vertices = halfEdgeSurface.getVertices();
 
-        Map<HalfEdgeVertex, HalfEdgeVertex> verticesMap = new HashMap<>();
+        Map<HalfEdgeVertex, HalfEdgeVertex> verticesMap = new LinkedHashMap<>();
         for (HalfEdgeFace face : halfEdgeSurface.getFaces()) {
             List<HalfEdge> faceHalfEdges = face.getHalfEdgesLoop(null);
             for (HalfEdge halfEdge : faceHalfEdges) {
@@ -183,7 +184,7 @@ public class TestUtils {
 
     public static boolean checkGaiaPrimitive(GaiaPrimitive primitive) {
         List<GaiaVertex> vertices = primitive.getVertices();
-        Map<GaiaVertex, GaiaVertex> verticesMap = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> verticesMap = new LinkedHashMap<>();
 
         for (GaiaSurface surface : primitive.getSurfaces()) {
             int[] surfaceIndices = surface.getIndices();

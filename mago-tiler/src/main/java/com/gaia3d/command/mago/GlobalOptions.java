@@ -50,8 +50,6 @@ public class GlobalOptions {
     /* 0.2 System Info */
     private long availableProcessors = Runtime.getRuntime().availableProcessors();
     private long maxHeapMemory = Runtime.getRuntime().maxMemory();
-    private long startTime = System.currentTimeMillis();
-    private long endTime = 0;
 
     /* 1.1 Required Path Options */
     private String inputPath;
@@ -65,7 +63,6 @@ public class GlobalOptions {
 
     /* 2.1 Format Options */
     private FormatType inputFormat;
-    private boolean isAutoDetectInputFormat = false;
     private FormatType outputFormat;
     /* 2.2 Coordinate Reference System Options */
     private boolean forceCrs = false;
@@ -97,6 +94,7 @@ public class GlobalOptions {
     private boolean unlit = false;
     private MeshCompression meshCompression = MeshCompression.NONE;
     private TextureCompression textureCompression = TextureCompression.NONE;
+    private int maxTileTextureSize = GlobalConstants.DEFAULT_BATCH_TILE_MAX_TEXTURE_SIZE;
     private boolean useByteNormal = false;
     private boolean useShortTexCoord = false;
     private boolean recursive = false;
@@ -107,6 +105,7 @@ public class GlobalOptions {
     private boolean flipCoordinate = false; // flip coordinate flag for 2D Data
     private boolean ignoreTextures = false; // ignore textures flag
     private boolean isPhotogrammetry = false; // [Experimental] isPhotogrammetry mode flag
+    private boolean isHighDynamicRange = false; // [Experimental] photogrammetry texture exposure (HDR) correction flag
     private boolean isSplitByNode = false; // [Experimental] split by node flag
     private boolean isCurvatureCorrection = false; // [Experimental] curvature correction flag
 
@@ -178,8 +177,8 @@ public class GlobalOptions {
         instance.setLeaveTemp(command.hasOption(ProcessOptions.LEAVE_TEMP.getLongName()));
         if (command.hasOption(ProcessOptions.TEMP_PATH.getLongName())) {
             String tempPath = command.getOptionValue(ProcessOptions.TEMP_PATH.getLongName());
-            String sufix = java.util.UUID.randomUUID().toString();
-            File tempFullPath = new File(tempPath, sufix);
+            String suffix = java.util.UUID.randomUUID().toString();
+            File tempFullPath = new File(tempPath, suffix);
             OptionsCorrector.checkExistOutput(tempFullPath);
             instance.setTempPath(tempFullPath.getAbsolutePath());
         } else {
@@ -212,6 +211,15 @@ public class GlobalOptions {
             instance.setImplicitSubtreeLevels(Integer.parseInt(command.getOptionValue(ProcessOptions.IMPLICIT_SUBTREE_LEVELS.getLongName())));
         } else {
             instance.setImplicitSubtreeLevels(GlobalConstants.DEFAULT_IMPLICIT_SUBTREE_LEVELS);
+        }
+        if (instance.getTilingMode() == TilingMode.IMPLICIT) {
+            int subtreeLevels = instance.getImplicitSubtreeLevels();
+            if (subtreeLevels < 1 || subtreeLevels > 10) {
+                throw new IllegalArgumentException("--implicitSubtreeLevels must be between 1 and 10, not " + subtreeLevels + ".");
+            }
+            if ("1.0".equals(instance.getTilesVersion())) {
+                throw new IllegalArgumentException("Implicit tiling needs 3D Tiles 1.1; use --tilingMode explicit for --tilesVersion 1.0.");
+            }
         }
 
         boolean isRecursive;
@@ -313,8 +321,15 @@ public class GlobalOptions {
         }
         instance.setTranslateOffset(translation);
 
+        boolean hasCrs = command.hasOption(ProcessOptions.CRS.getLongName()) || command.hasOption(ProcessOptions.PROJ4.getLongName());
+        boolean hasLonLat = command.hasOption(ProcessOptions.LONGITUDE.getLongName()) || command.hasOption(ProcessOptions.LATITUDE.getLongName());
+        if (hasCrs && hasLonLat) {
+            throw new IllegalArgumentException("'--crs'/'--proj' and '--longitude'/'--latitude' both set the placement; use only one. "
+                    + "Use --crs for data in a CRS, or --longitude/--latitude for a local model.");
+        }
+
         CRSFactory factory = new CRSFactory();
-        if (command.hasOption(ProcessOptions.CRS.getLongName()) || command.hasOption(ProcessOptions.PROJ4.getLongName())) {
+        if (hasCrs) {
             String crsString = command.getOptionValue(ProcessOptions.CRS.getLongName());
             String proj = command.getOptionValue(ProcessOptions.PROJ4.getLongName());
             CoordinateReferenceSystem sourceCrs = null;
@@ -366,6 +381,7 @@ public class GlobalOptions {
         instance.setMaxInstance(GlobalConstants.DEFAULT_MAX_INSTANCE);
         instance.setMaxNodeDepth(GlobalConstants.DEFAULT_MAX_NODE_DEPTH);
         instance.setPhotogrammetry(command.hasOption(ProcessOptions.PHOTOGRAMMETRY.getLongName()));
+        instance.setHighDynamicRange(command.hasOption(ProcessOptions.HIGH_DYNAMIC_RANGE.getLongName()));
         MeshCompression meshCompression = GlobalConstants.DEFAULT_USE_QUANTIZATION ? MeshCompression.QUANTIZE : MeshCompression.NONE;
         if (command.hasOption(ProcessOptions.MESH_COMPRESSION.getLongName())) {
             meshCompression = MeshCompression.fromOption(command.getOptionValue(ProcessOptions.MESH_COMPRESSION.getLongName()));
@@ -380,13 +396,18 @@ public class GlobalOptions {
         instance.setMeshCompression(meshCompression);
         instance.setUseQuantization(meshCompression == MeshCompression.QUANTIZE);
         instance.setUnlit(command.hasOption(ProcessOptions.UNLIT.getLongName()));
+        if (command.hasOption(ProcessOptions.MAX_TILE_TEXTURE_SIZE.getLongName())) {
+            int maxTileTextureSize = Integer.parseInt(command.getOptionValue(ProcessOptions.MAX_TILE_TEXTURE_SIZE.getLongName()));
+            if (maxTileTextureSize < 64) {
+                throw new IllegalArgumentException("maxTileTextureSize must be 64 or larger: " + maxTileTextureSize);
+            }
+            instance.setMaxTileTextureSize(maxTileTextureSize);
+        } else {
+            instance.setMaxTileTextureSize(GlobalConstants.DEFAULT_BATCH_TILE_MAX_TEXTURE_SIZE);
+        }
         if (command.hasOption(ProcessOptions.TEXTURE_COMPRESSION.getLongName())) {
             instance.setTextureCompression(TextureCompression.fromOption(command.getOptionValue(ProcessOptions.TEXTURE_COMPRESSION.getLongName())));
         } else {
-            instance.setTextureCompression(TextureCompression.NONE);
-        }
-        if (instance.textureCompression == TextureCompression.KTX2 && !com.gaia3d.converter.gltf.Ktx2TextureEncoder.isRuntimeSupported()) {
-            log.warn("[WARN] KTX2 disabled: this JDK ships msvcp140.dll older than 14.40, which crashes libktx on Windows. Use JDK 25.");
             instance.setTextureCompression(TextureCompression.NONE);
         }
 
@@ -439,7 +460,7 @@ public class GlobalOptions {
             instance.setParametric(false);
         }
         if (outputFormat.equals(FormatType.FOREST)) {
-            isRefineAdd = true;
+            // forest shows a growing share of the trees per depth (REPLACE); --refineAdd adds them instead
             instance.setTilesVersion("1.0");
             instance.setTilingMode(TilingMode.EXPLICIT);
         }
@@ -448,6 +469,9 @@ public class GlobalOptions {
             if (outputFormat.equals(FormatType.B3DM)) {
                 isRefineAdd = true;
             }
+        }
+        if (inputFormat == FormatType.FBX && rotateXAxis != 0) {
+            log.warn("[WARN] FBX files are turned Z-up from their own UpAxis; '--rotateXAxis {}' rotates them further.", rotateXAxis);
         }
         instance.setRotateX(rotateXAxis);
         instance.setRefineAdd(isRefineAdd);
@@ -469,8 +493,8 @@ public class GlobalOptions {
 
         printDebugOptions();
 
-        if (instance.getMeshCompression() == MeshCompression.DRACO && instance.getOutputFormat() != FormatType.B3DM && instance.getOutputFormat() != FormatType.GLB) {
-            log.warn("[WARN] '--meshCompression draco' applies to batched models only; {} content is written uncompressed.", instance.getOutputFormat());
+        if (instance.getMeshCompression() == MeshCompression.DRACO && instance.getOutputFormat() == FormatType.PNTS) {
+            log.warn("[WARN] '--meshCompression draco' applies to mesh content only; {} content is written uncompressed.", instance.getOutputFormat());
         }
         if (instance.isPhotogrammetry() && instance.getMeshCompression() != MeshCompression.DRACO) {
             instance.setUseQuantization(true);
@@ -597,6 +621,7 @@ public class GlobalOptions {
         log.info("Max Instance Size: {}", instance.maxInstance);
         log.info("Max Node Depth: {}", instance.maxNodeDepth);
         log.info("isPhotogrammetry: {}", instance.isPhotogrammetry);
+        log.info("isHighDynamicRange: {}", instance.isHighDynamicRange);
         Mago3DTilerMain.drawLine();
         log.info("PointCloud Ratio: {}", instance.pointRatio);
         log.info("Point Cloud Horizontal Grid: {}", GlobalConstants.POINTSCLOUD_HORIZONTAL_GRID);

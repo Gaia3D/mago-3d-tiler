@@ -6,7 +6,6 @@ import com.gaia3d.basic.model.GaiaScene;
 import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.process.tileprocess.tile.TileInfo;
-import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix3d;
 import org.joml.Matrix4d;
@@ -15,7 +14,6 @@ import org.joml.Vector3d;
 import java.util.List;
 
 @Slf4j
-@NoArgsConstructor
 /**
  * Save only the essential information of the object as a file.
  */
@@ -43,7 +41,37 @@ public class GaiaZUpTransformer implements PreProcess {
             0.0, 0.0, -1.0,
             0.0, 1.0, 0.0
     );
+    /**
+     * Whether glTF models are turned from their Y-up to Z-up like the other formats. Instanced models are, so that every
+     * instance model is Z-up inside the tiler whatever its format; batched glTF models keep their coordinates as they are.
+     */
+    private final boolean gltfToZUp;
     private GaiaScene recentScene = null;
+
+    public GaiaZUpTransformer() {
+        this(false);
+    }
+
+    public GaiaZUpTransformer(boolean gltfToZUp) {
+        this.gltfToZUp = gltfToZUp;
+    }
+
+    /**
+     * Turns a Z-up model to the Y-up of glTF, the frame its instances are written in.
+     */
+    public static void toGltfYUp(GaiaScene scene) {
+        turnFrame(scene, -Math.PI / 2);
+    }
+
+    /**
+     * Rotates the whole model about the X axis, node translations included (Y-up to Z-up for a quarter turn).
+     */
+    private static void turnFrame(GaiaScene scene, double radians) {
+        for (GaiaNode node : scene.getNodes()) {
+            node.setTransformMatrix(new Matrix4d().rotationX(radians).mul(node.getTransformMatrix()));
+        }
+        scene.updateBoundingBox();
+    }
 
     public static double clampEpsilon(double value, double epsilon) {
         if (Math.abs(value) < epsilon) {
@@ -75,7 +103,13 @@ public class GaiaZUpTransformer implements PreProcess {
                 return tileInfo;
             }
 
-            if (hasExplicitUpAxis(scene)) {
+            FormatType formatType = formatOf(scene);
+            if (gltfToZUp && (formatType == FormatType.GLB || formatType == FormatType.GLTF)) {
+                turnFrame(scene, Math.PI / 2);
+                tileInfo.updateSceneInfo();
+                return tileInfo;
+            }
+            if (hasExplicitUpAxis(formatType)) {
                 return tileInfo;
             }
 
@@ -116,19 +150,22 @@ public class GaiaZUpTransformer implements PreProcess {
         return tileInfo;
     }
 
-    private boolean hasExplicitUpAxis(GaiaScene scene) {
+    private boolean hasExplicitUpAxis(FormatType formatType) {
+        // FBX: the converter already turned the file's declared UpAxis into Z-up
+        return formatType == FormatType.GLB || formatType == FormatType.GLTF || formatType == FormatType.FBX;
+    }
+
+    private static FormatType formatOf(GaiaScene scene) {
         if (scene.getOriginalPath() == null || scene.getOriginalPath().getFileName() == null) {
-            return false;
+            return null;
         }
 
         String fileName = scene.getOriginalPath().getFileName().toString();
         int extensionSeparator = fileName.lastIndexOf('.');
         if (extensionSeparator < 0 || extensionSeparator == fileName.length() - 1) {
-            return false;
+            return null;
         }
-
-        FormatType formatType = FormatType.fromExtension(fileName.substring(extensionSeparator + 1));
-        return formatType == FormatType.GLB || formatType == FormatType.GLTF;
+        return FormatType.fromExtension(fileName.substring(extensionSeparator + 1));
     }
 
     private Matrix3d createNormalMatrix3d(GaiaScene scene) {
@@ -176,12 +213,5 @@ public class GaiaZUpTransformer implements PreProcess {
         clampedMatrix.m22(clampEpsilon(matrix.m22(), epsilon));
 
         return clampedMatrix;
-    }
-
-    public void printMatrix(Matrix3d matrix) {
-        log.info("Matrix:");
-        log.info("{} {} {}", matrix.m00(), matrix.m01(), matrix.m02());
-        log.info("{} {} {}", matrix.m10(), matrix.m11(), matrix.m12());
-        log.info("{} {} {}", matrix.m20(), matrix.m21(), matrix.m22());
     }
 }

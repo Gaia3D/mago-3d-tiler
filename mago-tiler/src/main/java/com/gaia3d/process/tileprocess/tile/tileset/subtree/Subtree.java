@@ -5,6 +5,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.util.List;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -15,4 +16,6 @@ public class Subtree {
     private Availability tileAvailability;
     private List<Availability> contentAvailability;
     private Availability childSubtreeAvailability;
+    private List<Map<String, Object>> propertyTables;
+    private Integer tileMetadata;
 }

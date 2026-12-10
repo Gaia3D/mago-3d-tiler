@@ -5,16 +5,17 @@ import org.joml.Vector3d;
 import org.joml.Vector3i;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 public class WorldVertexClusters {
 
-    public final Map<Vector3i, List<GaiaVertex>> interiorClusters = new HashMap<>();
-    public final Map<Vector3i, List<GaiaVertex>> frontierClusters = new HashMap<>();
+    public final Map<Vector3i, List<GaiaVertex>> interiorClusters = new LinkedHashMap<>();
+    public final Map<Vector3i, List<GaiaVertex>> frontierClusters = new LinkedHashMap<>();
 
-    public final Map<Vector3i, Vector3d> interiorAveragePositions = new HashMap<>();
-    public final Map<Vector3i, Vector3d> frontierAveragePositions = new HashMap<>();
+    public final Map<Vector3i, Vector3d> interiorAveragePositions = new LinkedHashMap<>();
+    public final Map<Vector3i, Vector3d> frontierAveragePositions = new LinkedHashMap<>();
 
     private static void calculateAveragePositions(Map<Vector3i, List<GaiaVertex>> clusters, Map<Vector3i, Vector3d> result) {
 

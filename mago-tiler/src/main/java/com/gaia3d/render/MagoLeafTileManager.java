@@ -12,6 +12,7 @@ import com.gaia3d.basic.halfedge.*;
 import com.gaia3d.basic.model.*;
 import com.gaia3d.basic.texture.atlas.TextureAtlasManager;
 import com.gaia3d.basic.types.TextureType;
+import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.util.ImageResizer;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix4d;
@@ -24,6 +25,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -194,14 +196,14 @@ public class MagoLeafTileManager {
             allFaces.addAll(faces);
         }
 
-        Map<GaiaFace, HalfEdgeFace> mapGaiaFaceToHalfEdgeFace = new HashMap<>();
+        Map<GaiaFace, HalfEdgeFace> mapGaiaFaceToHalfEdgeFace = new LinkedHashMap<>();
         GaiaScene resultGaiaScene = HalfEdgeUtils.gaiaSceneFromHalfEdgeFaces(allFaces, mapGaiaFaceToHalfEdgeFace);
         resultGaiaScene.setAttribute(gaiaAttribute);
 
         // make the material with the atlasTexture.
         GaiaMaterial material = new GaiaMaterial();
         material.setName("atlasTextureMaterial");
-        Map<TextureType, List<GaiaTexture>> textures = new HashMap<>();
+        Map<TextureType, List<GaiaTexture>> textures = new LinkedHashMap<>();
         List<GaiaTexture> atlasTextures = new ArrayList<>();
         atlasTextures.add(atlasTexture);
         textures.put(TextureType.DIFFUSE, atlasTextures);
@@ -220,7 +222,7 @@ public class MagoLeafTileManager {
         }
 
         // save atlas texture data**********************************************************************************
-        String netTempPathString = outputPathString + File.separator + "temp" + File.separator + "reMeshTemp";
+        String netTempPathString = GlobalOptions.getInstance().getTempPath() + File.separator + "reMeshTemp";
         Path netTempPath = Paths.get(netTempPathString);
         // create dirs if not exists
         File netTempFile = netTempPath.toFile();

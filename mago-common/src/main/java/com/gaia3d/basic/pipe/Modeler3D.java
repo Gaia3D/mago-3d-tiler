@@ -10,6 +10,7 @@ import org.joml.Vector2d;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -164,7 +165,7 @@ public class Modeler3D {
         }
 
         // make mapVertexIndex.
-        Map<GaiaVertex, Integer> mapVertexIndex = new HashMap<>();
+        Map<GaiaVertex, Integer> mapVertexIndex = new LinkedHashMap<>();
         for (int i = 0; i < primitive.getVertices().size(); i++) {
             GaiaVertex vertex = primitive.getVertices().get(i);
             mapVertexIndex.put(vertex, i);
@@ -362,7 +363,7 @@ public class Modeler3D {
         }
 
         // make mapVertexIndex.
-        Map<GaiaVertex, Integer> mapVertexIndex = new HashMap<>();
+        Map<GaiaVertex, Integer> mapVertexIndex = new LinkedHashMap<>();
         for (int i = 0; i < primitive.getVertices().size(); i++) {
             GaiaVertex vertex = primitive.getVertices().get(i);
             mapVertexIndex.put(vertex, i);

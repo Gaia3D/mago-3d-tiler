@@ -6,12 +6,12 @@ import org.joml.Vector3i;
 import java.util.*;
 
 public class TileBoundaryAnchors {
-    public final Map<Vector3i, List<Vector3d>> frontierPositionClusters = new HashMap<>();
-    public final Map<Vector3i, Vector3d> frontierAveragePositions = new HashMap<>();
+    public final Map<Vector3i, List<Vector3d>> frontierPositionClusters = new LinkedHashMap<>();
+    public final Map<Vector3i, Vector3d> frontierAveragePositions = new LinkedHashMap<>();
 
     // Opcional: sirve para detectar celdas donde contribuyen varios meshes.
     // Muy útil para diagnosticar esquinas tipo A/B/C/D.
-    public final Map<Vector3i, Set<Integer>> cellToMeshIds = new HashMap<>();
+    public final Map<Vector3i, Set<Integer>> cellToMeshIds = new LinkedHashMap<>();
 
     public void clear() {
         frontierPositionClusters.clear();
@@ -31,7 +31,7 @@ public class TileBoundaryAnchors {
                 .add(new Vector3d(position));
 
         cellToMeshIds
-                .computeIfAbsent(new Vector3i(key), k -> new HashSet<>())
+                .computeIfAbsent(new Vector3i(key), k -> new LinkedHashSet<>())
                 .add(meshId);
     }
 

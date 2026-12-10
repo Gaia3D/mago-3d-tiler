@@ -29,7 +29,7 @@ public class LoggingConfiguration {
     public static final Level LEVEL = Level.ALL;
     private static final String DEFAULT_PATTERN = "%message%n";
 
-    public static boolean useAsyncAppended = true;
+    public static boolean useAsyncAppender = true;
 
     public static void initConsoleLogger() {
         initConsoleLogger(null);
@@ -51,7 +51,7 @@ public class LoggingConfiguration {
         config.addAppender(consoleAppender);
         consoleAppender.start();
 
-        if (useAsyncAppended) {
+        if (useAsyncAppender) {
             AsyncAppender asyncAppender = createAsyncAppender(consoleAppender, config);
             config.addAppender(asyncAppender);
             asyncAppender.start();
@@ -77,7 +77,7 @@ public class LoggingConfiguration {
         FileAppender fileAppender = createRollingFileAppender(layout, path, config);
         config.addAppender(fileAppender);
 
-        if (useAsyncAppended) {
+        if (useAsyncAppender) {
             AsyncAppender asyncAppender = createAsyncAppender(fileAppender, config);
             config.addAppender(asyncAppender);
             asyncAppender.start();

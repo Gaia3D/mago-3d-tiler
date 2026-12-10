@@ -8,12 +8,13 @@ import lombok.Setter;
 
 import java.io.Serializable;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 @Getter
 @Setter
 public abstract class MaterialStructure implements Serializable {
-    protected Map<TextureType, List<GaiaTexture>> textures = new HashMap<>();
+    protected Map<TextureType, List<GaiaTexture>> textures = new LinkedHashMap<>();
     protected GaiaSamplers samplers = new GaiaSamplers();
 }

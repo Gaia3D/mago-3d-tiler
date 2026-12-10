@@ -6,6 +6,7 @@ import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,7 +36,7 @@ public class GaiaSceneSplitter {
 
         octree.takeCubeForm();
 
-        Map<String, List<GaiaScene>> mapOctreeNameScenes = new HashMap<>();
+        Map<String, List<GaiaScene>> mapOctreeNameScenes = new LinkedHashMap<>();
         for (GaiaScene scene : scenes) {
             splitScene(scene, octree, mapOctreeNameScenes);
         }
@@ -57,7 +58,7 @@ public class GaiaSceneSplitter {
         rootNode.extractNodesWithContents(nodes);
         Matrix4d rootTMatrix = new Matrix4d(rootNode.getTransformMatrix());
 
-        Map<String, List<GaiaMesh>> resultMapOctreeNameMeshes = new HashMap<>();
+        Map<String, List<GaiaMesh>> resultMapOctreeNameMeshes = new LinkedHashMap<>();
 
         for (GaiaNode node : nodes) {
             Matrix4d transformMatrix = new Matrix4d(node.getTransformMatrix()); // must be pre-multiplied (TODO)
@@ -105,7 +106,7 @@ public class GaiaSceneSplitter {
         }
 
         // check if the node has meshes
-        Map<String, List<GaiaMesh>> resultMapOctreeNameMeshes = new HashMap<>();
+        Map<String, List<GaiaMesh>> resultMapOctreeNameMeshes = new LinkedHashMap<>();
         List<GaiaMesh> meshes = node.getMeshes();
         if (meshes != null && !meshes.isEmpty()) {
             GaiaMesh mesh = meshes.get(0);
@@ -126,7 +127,7 @@ public class GaiaSceneSplitter {
             return;
         }
 
-        Map<String, List<GaiaPrimitive>> mapOctreeNamePrimitives = new HashMap<>();
+        Map<String, List<GaiaPrimitive>> mapOctreeNamePrimitives = new LinkedHashMap<>();
 
         List<GaiaPrimitive> primitives = mesh.getPrimitives();
         for (GaiaPrimitive primitive : primitives) {
@@ -157,7 +158,7 @@ public class GaiaSceneSplitter {
         newPrimitive.getSurfaces().addAll(surfacesList);
 
         // now make verticesList of the newPrimitive
-        Map<GaiaVertex, GaiaVertex> mapVertex = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> mapVertex = new LinkedHashMap<>();
         for (GaiaSurface surface : surfacesList) {
             List<GaiaFace> faces = surface.getFaces();
             for (GaiaFace face : faces) {
@@ -172,7 +173,7 @@ public class GaiaSceneSplitter {
         List<GaiaVertex> newVertices = mapVertex.keySet().stream().collect(ArrayList::new, ArrayList::add, ArrayList::addAll);
 
         // now make vertices index map
-        Map<GaiaVertex, Integer> mapVertexIndex = new HashMap<>();
+        Map<GaiaVertex, Integer> mapVertexIndex = new LinkedHashMap<>();
         int newVerticesCount = newVertices.size();
         for (int i = 0; i < newVerticesCount; i++) {
             GaiaVertex vertex = newVertices.get(i);
@@ -209,7 +210,7 @@ public class GaiaSceneSplitter {
         List<GaiaSurface> originalSurfaces = originalPrimitive.getSurfaces();
         List<GaiaVertex> originalVertices = originalPrimitive.getVertices();
 
-        Map<String, List<GaiaSurface>> resultMapOctreeNameSurfaces = new HashMap<>();
+        Map<String, List<GaiaSurface>> resultMapOctreeNameSurfaces = new LinkedHashMap<>();
 
         for (GaiaSurface surface : originalSurfaces) {
             splitSurface(surface, originalVertices, transformMatrix, octree, resultMapOctreeNameSurfaces);
@@ -239,7 +240,7 @@ public class GaiaSceneSplitter {
         List<GaiaVertex> faceVertices = new ArrayList<>();
         List<GaiaFace> faces = surface.getFaces();
         double testMaxY = 0.0;
-        Map<GaiaFace, Vector3d> mapFaceTransformedCenterPos = new HashMap<>();
+        Map<GaiaFace, Vector3d> mapFaceTransformedCenterPos = new LinkedHashMap<>();
         for (GaiaFace gaiaFace : faces) {
             faceVertices.clear();
             int[] indices = gaiaFace.getIndices();

@@ -4,9 +4,9 @@ import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import lombok.*;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.io.FileUtils;
-import org.joml.Vector3d;
 
 import java.io.*;
+import java.nio.channels.Channels;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -18,8 +18,8 @@ import java.util.List;
 @Setter
 @Builder
 public class GaiaPointCloud {
-    //public final int CHUNK_SIZE = GaiaLasPoint.BYTES_SIZE * 20_000_000;
-    public final long CHUNK_SIZE = GaiaLasPoint.BYTES_SIZE * 40_000_000L;
+    public static final long CHUNK_SIZE = GaiaLasPoint.BYTES_SIZE * 40_000_000L;
+    private static final int READ_BUFFER_SIZE = 4 * 1024 * 1024;
 
     private Path originalPath;
     @Builder.Default
@@ -208,24 +208,6 @@ public class GaiaPointCloud {
         }
     }
 
-    @Deprecated
-    public void minimizeOld(File minimizedFile) {
-        this.minimizedFile = minimizedFile;
-        this.pointCount = lasPoints.size();
-        try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(minimizedFile), 8192 * 8)) {
-            List<GaiaLasPoint> points = this.getLasPoints();
-            for (GaiaLasPoint point : points) {
-                byte[] pointBytes = point.toBytes();
-                bos.write(pointBytes);
-            }
-            bos.flush();
-            this.lasPoints.clear();
-            this.lasPoints = null;
-        } catch (IOException e) {
-            log.error("Failed to minimize point cloud to file: {}", minimizedFile.getAbsolutePath(), e);
-        }
-    }
-
     public int getChunkCount(long chunkSize) {
         if (this.minimizedFile == null) {
             log.warn("No minimized file to get chunk count from.");
@@ -262,35 +244,12 @@ public class GaiaPointCloud {
         chunkPointCloud.setGaiaBoundingBox(this.gaiaBoundingBox);
         chunkPointCloud.setMinimizedFile(this.minimizedFile);
         chunkPointCloud.setCode("R");
-        /*try (BufferedInputStream bis = new BufferedInputStream(new FileInputStream(this.minimizedFile))) {
-            long totalPoints = this.pointCount;
-            bis.skip(offset);
+        try (RandomAccessFile raf = new RandomAccessFile(this.minimizedFile, "r");
+             InputStream in = new BufferedInputStream(Channels.newInputStream(raf.getChannel().position(offset)), READ_BUFFER_SIZE)) {
             List<GaiaLasPoint> points = new ArrayList<>();
-            for (long i = 0; i < chunkPointCount && (i + offset / GaiaLasPoint.BYTES_SIZE) < totalPoints; i++) {
-                byte[] pointBytes = new byte[GaiaLasPoint.BYTES_SIZE];
-                int bytesRead = bis.read(pointBytes);
-                if (bytesRead != GaiaLasPoint.BYTES_SIZE) {
-                    log.error("Unexpected end of file while reading point cloud chunk.");
-                    break;
-                }
-                GaiaLasPoint point = GaiaLasPoint.fromBytes(pointBytes);
-                points.add(point);
-            }
-            chunkPointCloud.setLasPoints(points);
-            chunkPointCloud.setPointCount(points.size());
-
-            if (points.size() != chunkPointCount) {
-                log.warn("Expected to read {} points, but only read {} points.", chunkPointCount, points.size());
-            }
-        } catch (IOException e) {
-            log.error("Failed to read point cloud chunk from file: {}", this.minimizedFile.getAbsolutePath(), e);
-        }*/
-        try (RandomAccessFile raf = new RandomAccessFile(this.minimizedFile, "r")) {
-            raf.seek(offset);
-            List<GaiaLasPoint> points = new ArrayList<>();
+            byte[] pointBytes = new byte[GaiaLasPoint.BYTES_SIZE];
             for (long i = 0; i < chunkPointCount && (i + offset / GaiaLasPoint.BYTES_SIZE) < (originalFileLength / GaiaLasPoint.BYTES_SIZE); i++) {
-                byte[] pointBytes = new byte[GaiaLasPoint.BYTES_SIZE];
-                int bytesRead = raf.read(pointBytes);
+                int bytesRead = in.readNBytes(pointBytes, 0, GaiaLasPoint.BYTES_SIZE);
                 if (bytesRead != GaiaLasPoint.BYTES_SIZE) {
                     log.error("Unexpected end of file while reading point cloud chunk.");
                     break;
@@ -360,45 +319,6 @@ public class GaiaPointCloud {
             this.minimizedFile = null;
         } catch (IOException e) {
             log.error("Failed to maximize point cloud from file: {}", file.getAbsolutePath(), e);
-        }
-    }
-
-    @Deprecated
-    public void maximizeOld(boolean deleteAfterMaximize) {
-        if (this.minimizedFile == null) {
-            log.warn("No minimized file to maximize.");
-            return;
-        }
-
-        long fileLength = this.minimizedFile.length();
-        long totalPoints = fileLength / GaiaLasPoint.BYTES_SIZE;
-        try (BufferedInputStream bis = new BufferedInputStream(new FileInputStream(this.minimizedFile))) {
-            List<GaiaLasPoint> points = new ArrayList<>();
-            for (long i = 0; i < totalPoints; i++) {
-                byte[] pointBytes = new byte[GaiaLasPoint.BYTES_SIZE];
-                int bytesRead = bis.read(pointBytes);
-                if (bytesRead != GaiaLasPoint.BYTES_SIZE) {
-                    log.error("Unexpected end of file while reading point cloud.");
-                    break;
-                }
-                GaiaLasPoint point = GaiaLasPoint.fromBytes(pointBytes);
-                points.add(point);
-            }
-            this.lasPoints = points;
-            if (deleteAfterMaximize) {
-                FileUtils.deleteQuietly(this.minimizedFile);
-            }
-            this.minimizedFile = null;
-        } catch (IOException e) {
-            log.error("Failed to maximize point cloud from file: {}", this.minimizedFile.getAbsolutePath(), e);
-        }
-    }
-
-    public void computeBoundingBox() {
-        gaiaBoundingBox = new GaiaBoundingBox();
-        for (GaiaLasPoint vertex : lasPoints) {
-            Vector3d center = vertex.getVec3Position();
-            gaiaBoundingBox.addPoint(center);
         }
     }
 
@@ -504,43 +424,6 @@ public class GaiaPointCloud {
 
             bucketLists[idx].add(vertex);
         }
-
-        /*for (GaiaLasPoint vertex : this.getLasPoints()) {
-            //Vector3d position = vertex.getVec3Position();
-            double x = vertex.getX();
-            double y = vertex.getY();
-            double z = vertex.getZ();
-
-            if (midZ < z) {
-                if (midX < x) {
-                    if (midY < y) {
-                        verticesH.add(vertex);
-                    } else {
-                        verticesF.add(vertex);
-                    }
-                } else {
-                    if (midY < y) {
-                        verticesG.add(vertex);
-                    } else {
-                        verticesE.add(vertex);
-                    }
-                }
-            } else {
-                if (midX < x) {
-                    if (midY < y) {
-                        verticesD.add(vertex);
-                    } else {
-                        verticesB.add(vertex);
-                    }
-                } else {
-                    if (midY < y) {
-                        verticesC.add(vertex);
-                    } else {
-                        verticesA.add(vertex);
-                    }
-                }
-            }
-        }*/
 
         GaiaBoundingBox adjustedBoxA = new GaiaBoundingBox();
         adjustedBoxA.setMinX(gaiaBoundingBox.getMinX());

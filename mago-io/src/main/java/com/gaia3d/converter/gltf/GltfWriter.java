@@ -256,25 +256,7 @@ public class GltfWriter {
 
         short[] unsignedShortsPositions = null;
         if (gltfOptions.isUseQuantization()) {
-            float[] otm = node.getMatrix();
-            Matrix4d originalTransformMatrix;
-            if (otm == null) {
-                otm = new float[16];
-                Matrix4d identityMatrix = new Matrix4d();
-                identityMatrix.identity();
-                originalTransformMatrix = identityMatrix;
-            } else {
-                originalTransformMatrix = new Matrix4d(otm[0], otm[1], otm[2], otm[3], otm[4], otm[5], otm[6], otm[7], otm[8], otm[9], otm[10], otm[11], otm[12], otm[13], otm[14], otm[15]);
-            }
-
-            Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(originalTransformMatrix, positions);
-            unsignedShortsPositions = Quantization.quantizeUnsignedShorts(positions, originalTransformMatrix, quantizationMatrix);
-            node.setMatrix(quantizationMatrix.get(new float[16]));
-
-            if (node.getRotation() != null && node.getTranslation() != null) {
-                node.setRotation(null);
-                node.setTranslation(null);
-            }
+            unsignedShortsPositions = quantizePositions(node, positions);
         }
 
         float[] normals = gaiaMesh.getNormals();
@@ -685,6 +667,40 @@ public class GltfWriter {
         return node;
     }
 
+    /**
+     * Quantizes the positions of a mesh and gives its node one matrix: the node transform (matrix or TRS) times the
+     * dequantization matrix. glTF does not allow a matrix next to TRS properties.
+     * @param node The node the mesh is attached to.
+     * @param positions The float positions of the mesh.
+     * @return The quantized positions.
+     */
+    protected short[] quantizePositions(Node node, float[] positions) {
+        Matrix4d quantizationMatrix = Quantization.computeQuantizationMatrix(positions);
+        short[] quantizedPositions = Quantization.quantizeUnsignedShorts(positions, new Matrix4d(), quantizationMatrix);
+        Matrix4d nodeMatrix = new Matrix4d();
+        if (node.getMatrix() != null) {
+            nodeMatrix.set(node.getMatrix());
+        } else {
+            float[] t = node.getTranslation();
+            float[] r = node.getRotation();
+            float[] s = node.getScale();
+            if (t != null) {
+                nodeMatrix.translate(t[0], t[1], t[2]);
+            }
+            if (r != null) {
+                nodeMatrix.rotate(new Quaterniond(r[0], r[1], r[2], r[3]));
+            }
+            if (s != null) {
+                nodeMatrix.scale(s[0], s[1], s[2]);
+            }
+        }
+        node.setMatrix(nodeMatrix.mul(quantizationMatrix).get(new float[16]));
+        node.setTranslation(null);
+        node.setRotation(null);
+        node.setScale(null);
+        return quantizedPositions;
+    }
+
     protected void createMaterial(GlTF gltf, GltfBinary binary, GaiaMaterial gaiaMaterial) {
         List<GaiaTexture> diffuseTextures = gaiaMaterial.getTextures().get(TextureType.DIFFUSE);
 
@@ -721,17 +737,46 @@ public class GltfWriter {
             pbrMetallicRoughness.setBaseColorFactor(baseColorFactor);
             //pbrMetallicRoughness.setBaseColorFactor(new float[]{1.0f, 1.0f, 1.0f, 1.0f});
             pbrMetallicRoughness.setBaseColorTexture(textureInfo);
-            pbrMetallicRoughness.setMetallicFactor(0.0f);
-            pbrMetallicRoughness.setRoughnessFactor(1.0f);
         } else {
             Vector4d diffuseColor = gaiaMaterial.getDiffuseColor();
             float[] baseColorFactor = new float[]{(float) diffuseColor.x, (float) diffuseColor.y, (float) diffuseColor.z, (float) diffuseColor.w};
             pbrMetallicRoughness.setBaseColorFactor(baseColorFactor);
             //pbrMetallicRoughness.setBaseColorFactor(new float[]{0.0f, 1.0f, 1.0f, 1.0f});
-            pbrMetallicRoughness.setMetallicFactor(0.0f);
-            pbrMetallicRoughness.setRoughnessFactor(1.0f);
+        }
+        // sources without PBR factors (OBJ, 3DS, FBX ...) stay a rough dielectric as before
+        float metallic = gaiaMaterial.getMetallic();
+        float roughness = gaiaMaterial.getRoughness();
+        pbrMetallicRoughness.setMetallicFactor(metallic >= 0.0f ? metallic : 0.0f);
+        pbrMetallicRoughness.setRoughnessFactor(roughness > 0.0f ? roughness : 1.0f);
+        GaiaTexture metallicRoughnessTexture = firstTexture(gaiaMaterial, TextureType.METALNESS);
+        if (metallicRoughnessTexture != null) {
+            TextureInfo metallicRoughnessInfo = new TextureInfo();
+            metallicRoughnessInfo.setIndex(createTexture(gltf, binary, metallicRoughnessTexture));
+            pbrMetallicRoughness.setMetallicRoughnessTexture(metallicRoughnessInfo);
+            // the map holds the values; factor 1 keeps them as they are
+            pbrMetallicRoughness.setMetallicFactor(metallic >= 0.0f ? metallic : 1.0f);
         }
         material.setPbrMetallicRoughness(pbrMetallicRoughness);
+
+        GaiaTexture occlusionTexture = firstTexture(gaiaMaterial, TextureType.AMBIENT_OCCLUSION);
+        if (occlusionTexture != null) {
+            MaterialOcclusionTextureInfo occlusionInfo = new MaterialOcclusionTextureInfo();
+            occlusionInfo.setIndex(createTexture(gltf, binary, occlusionTexture));
+            material.setOcclusionTexture(occlusionInfo);
+        }
+
+        GaiaTexture emissiveTexture = firstTexture(gaiaMaterial, TextureType.EMISSIVE);
+        Vector4d emissiveColor = gaiaMaterial.getEmissiveColor();
+        boolean hasEmissiveColor = emissiveColor != null && (emissiveColor.x > 0.0 || emissiveColor.y > 0.0 || emissiveColor.z > 0.0);
+        if (emissiveTexture != null) {
+            TextureInfo emissiveInfo = new TextureInfo();
+            emissiveInfo.setIndex(createTexture(gltf, binary, emissiveTexture));
+            material.setEmissiveTexture(emissiveInfo);
+            // glTF multiplies the map by the factor, whose default is black
+            material.setEmissiveFactor(hasEmissiveColor ? new float[]{(float) emissiveColor.x, (float) emissiveColor.y, (float) emissiveColor.z} : new float[]{1.0f, 1.0f, 1.0f});
+        } else if (hasEmissiveColor) {
+            material.setEmissiveFactor(new float[]{(float) emissiveColor.x, (float) emissiveColor.y, (float) emissiveColor.z});
+        }
 
         List<GaiaTexture> normalsTextures = gaiaMaterial.getTextures().get(TextureType.NORMALS);
         /* Normal map texture */
@@ -755,6 +800,11 @@ public class GltfWriter {
         }
 
         gltf.addMaterials(material);
+    }
+
+    private static GaiaTexture firstTexture(GaiaMaterial gaiaMaterial, TextureType type) {
+        List<GaiaTexture> textures = gaiaMaterial.getTextures().get(type);
+        return textures == null || textures.isEmpty() ? null : textures.getFirst();
     }
 
     protected int createImage(GlTF gltf, GltfBinary binary, GaiaTexture gaiaTexture) {

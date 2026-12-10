@@ -16,6 +16,7 @@ import org.joml.Vector2d;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -105,8 +106,8 @@ public class GaiaWelder extends Modifier {
 
         // 🔥 3. Crear mapa vertex → master
         log.debug("Welding : making vertex-master map");
-        Map<GaiaVertex, GaiaVertex> vertexToMaster = new HashMap<>();
-        Map<GaiaVertex, Integer> masterToIndex = new HashMap<>();
+        Map<GaiaVertex, GaiaVertex> vertexToMaster = new LinkedHashMap<>();
+        Map<GaiaVertex, Integer> masterToIndex = new LinkedHashMap<>();
         List<GaiaVertex> newVertices = new ArrayList<>();
 
         for (GaiaVertex v : primitive.getVertices()) {

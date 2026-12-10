@@ -1,5 +1,7 @@
 package com.gaia3d.process;
 
+import com.gaia3d.basic.exception.TileProcessingException;
+import com.gaia3d.basic.types.FormatType;
 import com.gaia3d.command.mago.GlobalOptions;
 import com.gaia3d.converter.assimp.validation.GaiaSceneValidationReportCollector;
 import com.gaia3d.converter.loader.FileLoader;
@@ -26,6 +28,8 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -38,6 +42,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class TilingPipeline implements Pipeline {
     private static final DateTimeFormatter TEMP_BACKUP_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+    private static final String TEMP_BACKUP_INFIX = "_backup_";
     private final List<PreProcess> preProcesses;
     private final TilingProcess tilingProcess;
     private final List<PostProcess> postProcesses;
@@ -51,10 +56,13 @@ public class TilingPipeline implements Pipeline {
     private Tileset tileset;
     private TilesetBuildResult tilesetBuildResult;
     private List<ContentInfo> contentInfos;
+    private volatile ExecutorService activeExecutor;
 
     @Override
     public void process(FileLoader fileLoader) throws IOException {
-        /* Pre-process */
+        /* Delete temp files also when the run fails or the JVM is stopped (Ctrl+C, docker stop) */
+        Thread cleanupHook = new Thread(this::cleanupOnShutdown, "temp-cleanup");
+        Runtime.getRuntime().addShutdownHook(cleanupHook);
         try {
             /* Load all files */
             readAllFiles(fileLoader);
@@ -69,11 +77,17 @@ public class TilingPipeline implements Pipeline {
             if (globalOptions.isValidationReport()) {
                 writeValidationSummary();
             }
-            /* Delete temp files */
-            deleteTemp();
         } catch (InterruptedException e) {
             log.error("[ERROR][Pipeline] : ", e);
             throw new RuntimeException(e);
+        } finally {
+            /* Delete temp files */
+            deleteTemp();
+            try {
+                Runtime.getRuntime().removeShutdownHook(cleanupHook);
+            } catch (IllegalStateException e) {
+                // the JVM is already shutting down and runs the hook itself
+            }
         }
     }
 
@@ -85,15 +99,17 @@ public class TilingPipeline implements Pipeline {
 
     private void executePreProcesses(FileLoader fileLoader) throws InterruptedException {
         log.info("[Pre] Start the pre-processing.");
-        tileInfos = Collections.synchronizedList(new ArrayList<>());
-
         ExecutorService executorService = Executors.newFixedThreadPool(globalOptions.getMultiThreadCount());
         List<Runnable> tasks = new ArrayList<>();
         int fileCount = fileList.size();
+        // one slot per file, joined in file order afterwards, so the tile order does not depend on thread timing
+        List<List<TileInfo>> tileInfosByFile = new ArrayList<>(Collections.nCopies(fileCount, null));
         AtomicLong nodeCount = new AtomicLong(0);
         for (int count = 0; count < fileCount; count++) {
             File file = fileList.get(count);
             int finalCount = count;
+            List<TileInfo> fileTileInfos = new ArrayList<>();
+            tileInfosByFile.set(count, fileTileInfos);
             Runnable callableTask = () -> {
                 try {
                     List<TileInfo> loadedTileInfos = fileLoader.loadTileInfo(file);
@@ -103,8 +119,8 @@ public class TilingPipeline implements Pipeline {
                         return;
                     }
                     int infoLength = loadedTileInfos.size();
-                    boolean manyTiles = infoLength > 100000;
-                    int percentageStep = infoLength / 100;
+                    boolean manyTiles = infoLength > 1000;
+                    int percentageStep = Math.max(1, infoLength / 100);
                     nodeCount.addAndGet(infoLength);
                     for (int index = 0; index < infoLength; index++) {
                         TileInfo tileInfo = loadedTileInfos.get(index);
@@ -121,7 +137,7 @@ public class TilingPipeline implements Pipeline {
                             for (PreProcess preProcessors : preProcesses) {
                                 preProcessors.run(tileInfo);
                             }
-                            tileInfos.add(tileInfo);
+                            fileTileInfos.add(tileInfo);
                         }
                     }
                 } catch (RuntimeException e) {
@@ -131,6 +147,8 @@ public class TilingPipeline implements Pipeline {
             tasks.add(callableTask);
         }
         executeThread(executorService, tasks);
+        tileInfos = new ArrayList<>();
+        tileInfosByFile.forEach(tileInfos::addAll);
 
         log.info("[Pre] Total Node Count {}", nodeCount);
         log.info("[Pre] End the pre-processing.");
@@ -141,6 +159,7 @@ public class TilingPipeline implements Pipeline {
         log.info("[Tile] Writing tileset file.");
         tilesetBuildResult = tilingProcess.runWithResult(tileInfos);
         tileset = tilesetBuildResult.tileset();
+        tileset.normalizeGeometricError();
         tilingProcess.writeTileset(tileset);
         log.info("[Tile] End the tiling process.");
     }
@@ -180,8 +199,10 @@ public class TilingPipeline implements Pipeline {
                     }
                     contentInfo.deleteTexture();
                     tileInfosClone.clear();
-                } catch (RuntimeException e) {
-                    log.error("[ERROR][PostProcess] : ", e);
+                } catch (RuntimeException | Error e) {
+                    // a missing content file breaks the tileset, so the run fails instead of skipping it
+                    log.error("[ERROR][PostProcess] {} : ", contentInfo.getName(), e);
+                    throw e;
                 }
             };
             tasks.add(callableTask);
@@ -193,6 +214,8 @@ public class TilingPipeline implements Pipeline {
     private void createTemp(FileLoader fileLoader) {
         /* create temp directory */
         File tempFile = new File(globalOptions.getTempPath());
+        boolean photogrammetry = globalOptions.isPhotogrammetry() || globalOptions.getOutputFormat() == FormatType.PHOTOGRAMMETRY;
+        DiskSpaceChecker.check(tempFile, new File(globalOptions.getOutputPath()), fileList, globalOptions.getInputFormat(), globalOptions.getOutputFormat(), photogrammetry);
         backupExistingTempDirectory(tempFile);
         if (!tempFile.exists() && tempFile.mkdirs()) {
             log.info("[Pre] Created temp directory in {}", tempFile.getAbsolutePath());
@@ -210,7 +233,8 @@ public class TilingPipeline implements Pipeline {
             return;
         }
 
-        String backupName = tempFile.getName() + "_backup_" + LocalDateTime.now().format(TEMP_BACKUP_FORMAT);
+        deleteOldTempBackups(tempFile);
+        String backupName = tempFile.getName() + TEMP_BACKUP_INFIX + LocalDateTime.now().format(TEMP_BACKUP_FORMAT);
         Path backupPath = tempFile.toPath().resolveSibling(backupName);
         int duplicateIndex = 1;
         while (Files.exists(backupPath)) {
@@ -230,6 +254,24 @@ public class TilingPipeline implements Pipeline {
         }
     }
 
+    // keeps the disk from filling up with a backup per rerun: only the backup made by this run is kept
+    private void deleteOldTempBackups(File tempFile) {
+        File parent = tempFile.getAbsoluteFile().getParentFile();
+        String prefix = tempFile.getName() + TEMP_BACKUP_INFIX;
+        File[] backups = parent == null ? null : parent.listFiles(file -> file.isDirectory() && file.getName().startsWith(prefix));
+        if (backups == null) {
+            return;
+        }
+        for (File backup : backups) {
+            try {
+                FileUtils.deleteDirectory(backup);
+                log.info("[Pre] Deleted old temp backup {}", backup.getAbsolutePath());
+            } catch (IOException e) {
+                log.warn("[WARN][Pre] Failed to delete old temp backup {}: {}", backup.getAbsolutePath(), e.getMessage());
+            }
+        }
+    }
+
     private void writeValidationSummary() {
         GaiaSceneValidationReportCollector collector = GaiaSceneValidationReportCollector.getInstance();
         try {
@@ -241,7 +283,7 @@ public class TilingPipeline implements Pipeline {
         }
     }
 
-    private void deleteTemp() {
+    private synchronized void deleteTemp() {
         if (globalOptions.isLeaveTemp()) {
             return;
         }
@@ -249,6 +291,7 @@ public class TilingPipeline implements Pipeline {
         File userTempFile = new File(globalOptions.getTempPath());
         if (userTempFile.exists() && userTempFile.isDirectory()) {
             try {
+                log.info("[Post] Deleting temp directory {}", userTempFile.getAbsolutePath());
                 FileUtils.deleteDirectory(userTempFile);
             } catch (Exception e) {
                 log.error("[WARN] Failed to delete temp directory in {}", userTempFile.getAbsolutePath(), e);
@@ -257,9 +300,12 @@ public class TilingPipeline implements Pipeline {
     }
 
     private void executeThread(ExecutorService executorService, List<Runnable> tasks) throws InterruptedException {
+        activeExecutor = executorService;
+        List<Future<?>> futures = new ArrayList<>();
         try {
             for (Runnable task : tasks) {
                 Future<?> future = executorService.submit(task);
+                futures.add(future);
                 if (globalOptions.isDebug()) {
                     future.get();
                 }
@@ -274,5 +320,55 @@ public class TilingPipeline implements Pipeline {
                 executorService.shutdownNow();
             }
         } while (!executorService.awaitTermination(2, TimeUnit.SECONDS));
+        activeExecutor = null;
+
+        // a task that threw (OutOfMemoryError included) only reports it through its future
+        List<Throwable> failures = new ArrayList<>();
+        for (Future<?> future : futures) {
+            try {
+                future.get();
+            } catch (ExecutionException e) {
+                failures.add(e.getCause());
+            } catch (CancellationException e) {
+                failures.add(e);
+            }
+        }
+        if (!failures.isEmpty()) {
+            Throwable first = failures.get(0);
+            log.error("[ERROR] {} of {} tasks failed, first: {}", failures.size(), tasks.size(), first.toString());
+            TileProcessingException exception = new TileProcessingException(failures.size() + " of " + tasks.size() + " tasks failed: " + first);
+            exception.initCause(first);
+            throw exception;
+        }
+    }
+
+    // runs when the JVM is stopped mid-run: worker threads keep writing while shutdown hooks run, so stop them first
+    // and retry the delete for files that were still open
+    private void cleanupOnShutdown() {
+        if (globalOptions.isLeaveTemp()) {
+            return;
+        }
+        log.warn("[WARN] The process was stopped, deleting temp files.");
+        ExecutorService executorService = activeExecutor;
+        if (executorService != null) {
+            executorService.shutdownNow();
+            try {
+                executorService.awaitTermination(3, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        }
+        File tempFile = new File(globalOptions.getTempPath());
+        for (int attempt = 0; attempt < 5 && tempFile.exists(); attempt++) {
+            if (attempt > 0) {
+                try {
+                    Thread.sleep(1000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
+            }
+            deleteTemp();
+        }
     }
 }

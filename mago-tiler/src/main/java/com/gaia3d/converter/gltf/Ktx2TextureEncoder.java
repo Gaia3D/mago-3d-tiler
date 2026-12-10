@@ -3,6 +3,7 @@ package com.gaia3d.converter.gltf;
 import com.gaia3d.util.ImageResizer;
 import lombok.extern.slf4j.Slf4j;
 import org.lwjgl.PointerBuffer;
+import org.lwjgl.system.Configuration;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.lwjgl.system.libc.LibCStdlib;
@@ -13,10 +14,7 @@ import org.lwjgl.util.ktx.ktxTexture2;
 import org.lwjgl.util.ktx.ktxTextureCreateInfo;
 
 import java.awt.image.BufferedImage;
-import java.io.IOException;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Function;
@@ -43,40 +41,12 @@ public class Ktx2TextureEncoder implements Function<BufferedImage, byte[]> {
         this.threadCount = Math.max(1, threadCount);
     }
 
-    /**
-     * The LWJGL libktx for Windows is built with MSVC 2022 17.10+, whose std::mutex crashes the process when an older
-     * msvcp140.dll is loaded first; the JDK loads the copy in its own bin directory, older than 14.40 in early JDK 21
-     * builds. Other platforms are unaffected.
-     */
-    public static boolean isRuntimeSupported() {
-        if (!System.getProperty("os.name", "").toLowerCase().contains("win")) {
-            return true;
+    static {
+        // libktx built without the Ericsson ETC decoder (.github/workflows/libktx-natives.yml), bundled under its own
+        // name so the LWJGL build is never picked up; the bindings are the LWJGL ones
+        if (Configuration.KTX_LIBRARY_NAME.get() == null) {
+            Configuration.KTX_LIBRARY_NAME.set("mago-ktx");
         }
-        Path runtime = Path.of(System.getProperty("java.home"), "bin", "msvcp140.dll");
-        if (!Files.isRegularFile(runtime)) {
-            return true; // the system copy is used
-        }
-        int[] version = readFileVersion(runtime);
-        return version == null || version[0] > 14 || (version[0] == 14 && version[1] >= 40);
-    }
-
-    /**
-     * Major and minor file version from the VS_FIXEDFILEINFO of a PE file, null when not found.
-     */
-    static int[] readFileVersion(Path file) {
-        try {
-            byte[] bytes = Files.readAllBytes(file);
-            ByteBuffer buffer = ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-            for (int i = 0; i + 16 <= bytes.length; i += 4) {
-                if (buffer.getInt(i) == 0xFEEF04BD) {
-                    int versionMs = buffer.getInt(i + 8);
-                    return new int[]{versionMs >>> 16, versionMs & 0xFFFF};
-                }
-            }
-        } catch (IOException e) {
-            log.debug("Unable to read the file version of {}", file, e);
-        }
-        return null;
     }
 
     /**

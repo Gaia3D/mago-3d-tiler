@@ -10,6 +10,7 @@ import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +64,7 @@ public class VertexNormalCalculator extends Modifier {
     }
 
     public Map<GaiaVertex, List<GaiaFace>> getMapVertexFaces(GaiaSurface surface, List<GaiaVertex> vertices) {
-        Map<GaiaVertex, List<GaiaFace>> mapVertexFaces = new HashMap<>();
+        Map<GaiaVertex, List<GaiaFace>> mapVertexFaces = new LinkedHashMap<>();
         for (GaiaFace face : surface.getFaces()) {
             int[] indices = face.getIndices();
             for (int index : indices) {

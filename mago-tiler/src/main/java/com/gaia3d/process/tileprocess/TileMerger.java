@@ -28,8 +28,7 @@ import java.util.Map;
 @Slf4j
 public class TileMerger {
 
-    private final int MINIMUM_DEPTH = 2;
-    private final int MAXIMUM_DEPTH = 16;
+    private static final int MAXIMUM_DEPTH = 16;
     private final GlobalOptions globalOptions = GlobalOptions.getInstance();
 
     static BoundingVolume toRegionBoundingVolume(BoundingVolume boundingVolume, float[] transformArray) {
