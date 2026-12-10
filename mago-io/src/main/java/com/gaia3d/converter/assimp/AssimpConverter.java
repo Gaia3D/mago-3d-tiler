@@ -849,6 +849,11 @@ public class AssimpConverter implements Converter {
             assert aiMeshes != null;
             assert nodeMeshes != null;
             AIMesh aiMesh = AIMesh.create(aiMeshes.get(nodeMeshes.get(i)));
+            // SortByPType splits points and lines into meshes of their own; only triangles are surfaces
+            if ((aiMesh.mPrimitiveTypes() & Assimp.aiPrimitiveType_TRIANGLE) == 0) {
+                log.debug("[Load] Skipped a mesh of points or lines in node {}: {} faces", name, aiMesh.mNumFaces());
+                continue;
+            }
             GaiaMesh mesh = processMesh(aiMesh, gaiaScene.getMaterials());
             node.getMeshes().add(mesh);
         }
@@ -889,6 +894,10 @@ public class AssimpConverter implements Converter {
         AIFace.Buffer facesBuffer = aiMesh.mFaces();
         for (int i = 0; i < numFaces; i++) {
             AIFace aiFace = facesBuffer.get(i);
+            if (aiFace.mNumIndices() < 3) {
+                // a point or a line would be read as part of a triangle list
+                continue;
+            }
             GaiaFace face = processFace(aiFace);
             surface.getFaces().add(face);
         }
