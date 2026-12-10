@@ -5,8 +5,11 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 ## [New Features]
 
 - **Multi-threaded Photogrammetry LODs**  
-  Leaf scenes are decimated in parallel before cutting (texture-aware remesh of dense areas, then half-edge decimation). LOD 1 and 2 are decimated and LOD 3 and up are remeshed with oblique-camera retexturing in parallel workers, in node-code order, so the same input gives the same tiles. `--multiThreadCount` (`-mc`) sets the thread count of every photogrammetry stage; it is no longer deprecated.  
-  TBD: time and peak memory on R01 / R05 / R06 before and after.
+  Leaf scenes are decimated in parallel before cutting (texture-aware remesh of dense areas, then half-edge decimation). LOD 1 and 2 are decimated and LOD 3 and up are remeshed with oblique-camera retexturing in parallel workers. The same input gives byte-identical tiles on every run and with any thread count. `--multiThreadCount` (`-mc`) sets the thread count of every photogrammetry stage; it is no longer deprecated.  
+  On the Sangji campus sample (ContextCapture DAE, 16 tiles, 478 MB) a conversion takes about 15 minutes instead of 25, and the output is 23% smaller (262 → 202 MB) with the same 1,821 contents.
+
+- **Texture Budget per Tile**  
+  `--maxTileTextureSize` (`-mts`, default 2048) caps the atlases of one batched tile at size × size texels together, 16 MB of GPU memory uncompressed; larger tiles shrink their sources to fit. `4096` keeps the 1.17 limits (#137).
 
 - **Small Photogrammetry Areas**  
   Data sets smaller than one leaf tile (25 m) are tiled with a leaf of a tenth of their extent in two levels (LOD 0 and LOD 1) instead of failing with a negative octree depth.
@@ -30,7 +33,7 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 ## [Feature Improvements]
 
 - **Simplified Batched LODs**  
-  Coarser REPLACE LOD contents of batched models are simplified by quadric edge collapse within half the LOD's geometric error; borders, UV seams, colors and object borders stay fixed (#120).
+  Coarser REPLACE LOD contents of batched models merge their flat regions by quadric edge collapse: a collapse may move the surface at most 1 cm and turn no face by more than about one degree, so roofs, creases and shading keep their shape; borders, UV seams, colors and object borders stay fixed (#120, #136).
 
 - **i3dm and Forest LODs**  
   One explicit tiler serves i3dm and forest: REPLACE tiles show a growing, position-ranked subset of their instances and ADD shows each instance once; the instance model is batched once per LOD (#124).
@@ -56,8 +59,9 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - **Photogrammetry output differs from 1.17:**
   - leaves are decimated
   - LOD 1/2 keep boundary vertices up to 2°/3° (was 0.9°)
-  - LOD 3 and up use the 2x2 oblique-camera remesh
+  - LOD 3 and up are remeshed in parallel workers with the 1.17 oblique-camera remesh
   - geometric error is 5% of the node size (was 5.5%), and leaves use 0.00001
+- **Batched textures:** a tile holds at most 2048 × 2048 texels by default (was up to four 2048 atlases or one 4096 atlas, up to 64 MB of GPU memory); `--maxTileTextureSize 4096` keeps the 1.17 limits (#137).
 - **`--crs`/`--proj` with `--longitude`/`--latitude`** is rejected instead of silently ignoring longitude and latitude (#78).
 - **A failed worker task fails the run** instead of leaving a tileset that points at missing content files (#39).
 - **Point cloud tile structure:** nodes carry only the quantization matrix (no TRS).
@@ -81,6 +85,10 @@ This release makes **photogrammetry tiling multi-threaded** from leaf to root, a
 - Fixed several geoid files adding up; batched, instanced, photogrammetry and point cloud use one terrain + geoid reference, and point clouds accept a quantized-mesh terrain (#117).
 - Fixed batched textures losing BLEND/MASK alpha modes and normal, metallic-roughness, occlusion and emissive maps (#119).
 - Fixed invalid `EXT_structural_metadata` (buffer view alignment, string lengths, misaligned columns) (#116).
+- Fixed photogrammetry `--xOffset`/`--yOffset`/`--zOffset` being added before the up-axis rotation: a north offset became a height (the Sangji sample was placed 530 km under the ground).
+- Fixed photogrammetry reMesh LODs cracking on flat ground and roofs: each piece was pushed out by half a remesh cell before vertex clustering.
+- Fixed photogrammetry output changing from run to run (unseeded shuffle in the half-edge decimators, collections iterated in hash order, results merged in thread completion order). For every input, tile infos keep the file order and the input files are sorted by path, so the tile order no longer depends on thread timing or the file system.
+- Fixed points and lines of a model (for example the edges of a Blender DAE) being read as triangles, which drew long dark triangles across the model (#138).
 - Fixed 3MF embedded textures referenced by name.
 - Fixed a singular quantization matrix for a single position.
 - Fixed 3D Tiles 1.1 instances ignoring their heading (KML orientation and `--headingColumn`), and 1.0 instances keeping only the Z scale (`SCALE_NON_UNIFORM` is written when the scales differ).
