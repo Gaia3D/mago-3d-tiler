@@ -20,10 +20,22 @@ class GaiaTextureCoordinatorTest {
 
     @Test
     void capsLeafAtlasHigherThanCoarserLods() {
-        assertEquals(4096, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.NONE));
-        assertEquals(4096, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD0));
-        assertEquals(2048, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD1));
-        assertEquals(2048, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD4));
+        assertEquals(4096, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.NONE, 4096));
+        assertEquals(4096, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD0, 4096));
+        assertEquals(2048, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD1, 4096));
+        assertEquals(2048, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD4, 4096));
+        // the default tile budget keeps every atlas at 2048
+        assertEquals(2048, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD0, 2048));
+        assertEquals(1024, GaiaTextureCoordinator.getBatchAtlasMaxSize(LevelOfDetail.LOD1, 1024));
+    }
+
+    @Test
+    void tileBudgetLimitsTheAtlasCount() {
+        assertEquals(1, GaiaTextureCoordinator.getBatchAtlasMaxCount(2048, 2048));
+        assertEquals(1, GaiaTextureCoordinator.getBatchAtlasMaxCount(4096, 4096));
+        assertEquals(4, GaiaTextureCoordinator.getBatchAtlasMaxCount(2048, 4096));
+        assertEquals(4, GaiaTextureCoordinator.getBatchAtlasMaxCount(1024, 8192));
+        assertEquals(1, GaiaTextureCoordinator.getBatchAtlasMaxCount(2048, 1024));
     }
 
     @Test

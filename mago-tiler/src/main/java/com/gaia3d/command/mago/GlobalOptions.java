@@ -94,6 +94,7 @@ public class GlobalOptions {
     private boolean unlit = false;
     private MeshCompression meshCompression = MeshCompression.NONE;
     private TextureCompression textureCompression = TextureCompression.NONE;
+    private int maxTileTextureSize = GlobalConstants.DEFAULT_BATCH_TILE_MAX_TEXTURE_SIZE;
     private boolean useByteNormal = false;
     private boolean useShortTexCoord = false;
     private boolean recursive = false;
@@ -395,6 +396,15 @@ public class GlobalOptions {
         instance.setMeshCompression(meshCompression);
         instance.setUseQuantization(meshCompression == MeshCompression.QUANTIZE);
         instance.setUnlit(command.hasOption(ProcessOptions.UNLIT.getLongName()));
+        if (command.hasOption(ProcessOptions.MAX_TILE_TEXTURE_SIZE.getLongName())) {
+            int maxTileTextureSize = Integer.parseInt(command.getOptionValue(ProcessOptions.MAX_TILE_TEXTURE_SIZE.getLongName()));
+            if (maxTileTextureSize < 64) {
+                throw new IllegalArgumentException("maxTileTextureSize must be 64 or larger: " + maxTileTextureSize);
+            }
+            instance.setMaxTileTextureSize(maxTileTextureSize);
+        } else {
+            instance.setMaxTileTextureSize(GlobalConstants.DEFAULT_BATCH_TILE_MAX_TEXTURE_SIZE);
+        }
         if (command.hasOption(ProcessOptions.TEXTURE_COMPRESSION.getLongName())) {
             instance.setTextureCompression(TextureCompression.fromOption(command.getOptionValue(ProcessOptions.TEXTURE_COMPRESSION.getLongName())));
         } else {
