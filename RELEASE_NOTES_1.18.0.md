@@ -2,6 +2,8 @@
 
 This release makes **photogrammetry tiling multi-threaded** from leaf to root, adds **Draco, KTX2 and a shared model buffer for i3dm**, and checks every release output against the 3D Tiles validator. Placement, materials, LOD simplification and point cloud shading were reviewed across all input formats.
 
+v1.17.1 was not released on its own; its changes are part of this release: temporary files are removed when a run fails or is stopped, the free space of the temp and output drives is checked before writing, and the point cloud shuffle reads and writes each bucket at most twice (see [RELEASE_NOTES_1.17.1.md](RELEASE_NOTES_1.17.1.md)).
+
 ## [New Features]
 
 - **Multi-threaded Photogrammetry LODs**  
