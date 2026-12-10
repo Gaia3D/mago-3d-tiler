@@ -27,6 +27,10 @@ public class GlobalConstants {
     // batched REPLACE LODs are simplified within this share of their geometric error, unless it saves less than the minimum
     public static final double LOD_SIMPLIFY_ERROR_RATIO = 0.5;
     public static final double LOD_SIMPLIFY_MIN_REDUCTION = 0.1;
+    // batched LODs merge only flat regions: a collapse may move the surface at most this far (meters) and turn no
+    // face by more than about one degree, so pitched roofs, creases and shading stay as they are
+    public static final double LOD_SIMPLIFY_FLAT_TOLERANCE = 0.01;
+    public static final double LOD_SIMPLIFY_FLAT_MIN_NORMAL_DOT = 0.99985;
     public static final int DEFAULT_POINT_PER_TILE = 200000;
     public static final float DEFAULT_POINT_RATIO = 100;
     public static final float POINTSCLOUD_HORIZONTAL_GRID = 500.0f; // in meters
