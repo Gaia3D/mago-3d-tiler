@@ -65,6 +65,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Slf4j
 @NoArgsConstructor
 public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
+    private static final double LEAF_DECIMATE_MAX_DIFF_ANGLE_DEGREES = 3.0;
+    private static final int LEAF_DECIMATE_ITERATIONS = 2;
+
     public final GlobalOptions globalOptions = GlobalOptions.getInstance();
     public int projectMaxDepthIdx = -1;
     public Map<Integer, List<TileInfo>> mapLodToTileInfos = new LinkedHashMap<>();
@@ -909,6 +912,9 @@ public class PhotogrammetryTiler extends DefaultTiler implements Tiler {
         // decimate the leaf scenes in place (temp files) before cutting them
         DecimateParameters leafDecimateParameters = new DecimateParameters();
         leafDecimateParameters.setByLod(0);
+        // a gentler leaf pass: 5 degrees x 5 iterations tore thin roofs at the default view distance (Sangji: 207 MB with tears, 218 MB without, 265 MB undecimated)
+        leafDecimateParameters.setMaxDiffAngDegrees(LEAF_DECIMATE_MAX_DIFF_ANGLE_DEGREES);
+        leafDecimateParameters.setIterationsCount(LEAF_DECIMATE_ITERATIONS);
         leafDecimateParameters.getWeldingParameters().setCheckTexCoords(true);
         new LeafSceneDecimator(getStageThreadCount()).decimateLeaf(tileInfosCopy, leafDecimateParameters);
 
