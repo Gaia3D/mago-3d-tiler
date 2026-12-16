@@ -17,7 +17,7 @@ public enum ProcessOptions {
     INPUT_PATH("input", "i", true, true, "[Required] Input directory path"),
     OUTPUT_PATH("output", "o", true, true, "[Required] Output directory path"),
     TEMP_PATH("temp", "t", true, false, "Temporary directory path \n(default: {OUTPUT}/temp)"),
-    INPUT_TYPE("inputType", "it", true, false, "Input files type \n(options: kml, 3ds, fbx, obj, gltf/glb, las/laz, citygml, indoorgml, shp, geojson, gpkg)"),
+    INPUT_TYPE("inputType", "it", true, false, "Input files type \n(options: kml, 3ds, fbx, obj, gltf/glb, las/laz, citygml, indoorgml, shp, geojson, gpkg, geoparquet)"),
     OUTPUT_TYPE("outputType", "ot", true, false, "Output 3DTiles Type [b3dm, i3dm, pnts]"),
     LOG_PATH("log", "l", true, false, "Output log file path."),
     RECURSIVE("recursive", "r", false, false, "Tree directory deep navigation."),
@@ -68,6 +68,8 @@ public enum ProcessOptions {
     FLIP_COORDINATE("flipCoordinate", "fc", false, false, "[GISVector] Flip x, y coordinate for 2D Original Data."),
     ATTRIBUTE_FILTER("attributeFilter", "af", true, false, "[GISVector] Attribute filter setting for extrusion model (ex: \"classification=window,door;type=building\")"),
     // GIS Vector Column Options
+    ATTRIBUTE_COLUMNS("attributeColumns", "acl", true, false, "[GISVector][GeoParquet] Attribute columns kept in the tiles, comma-separated \n(default: all columns)(ex: \"id,height,class\")"),
+    BOUNDING_BOX("boundingBox", "bbox", true, false, "[GISVector][GeoParquet] Read only the features whose center is inside \"minX,minY,maxX,maxY\", in the CRS of the data \n(row groups outside the box are skipped)"),
     NAME_COLUMN("nameColumn", "nc", true, false, "[GISVector] Specify the column name for the feature name. \n (default: name)"),
     ALTITUDE_COLUMN("altitudeColumn", "ac", true, false, "[GISVector] Specify the column name for the altitude base height. \n (default: altitude)(units: meters)"),
     HEADING_COLUMN("headingColumn", "hd", true, false, "[GISVector][I3DM] Specify the column name for the heading rotation. \n (default: heading)(units: degrees)"),

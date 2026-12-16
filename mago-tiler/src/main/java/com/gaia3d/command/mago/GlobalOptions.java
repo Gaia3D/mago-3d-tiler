@@ -120,6 +120,8 @@ public class GlobalOptions {
     private double minimumHeight = 0.0d;
     private double skirtHeight = 0.0d;
     private List<AttributeFilter> attributeFilters = new ArrayList<>();
+    private List<String> attributeColumns = null; // null: all columns
+    private double[] boundingBox = null; // minX, minY, maxX, maxY
 
     /* 4.1 Debug Mode */
     private boolean debug = false;
@@ -453,11 +455,40 @@ public class GlobalOptions {
         FormatType inputFormat = instance.getInputFormat();
         FormatType outputFormat = instance.getOutputFormat();
 
-        boolean isParametric = inputFormat.equals(FormatType.GEOJSON) || inputFormat.equals(FormatType.SHP) || inputFormat.equals(FormatType.CITYGML) || inputFormat.equals(FormatType.INDOORGML) || inputFormat.equals(FormatType.GEO_PACKAGE);
+        boolean isParametric = inputFormat.equals(FormatType.GEOJSON) || inputFormat.equals(FormatType.SHP) || inputFormat.equals(FormatType.CITYGML) || inputFormat.equals(FormatType.INDOORGML) || inputFormat.equals(FormatType.GEO_PACKAGE) || inputFormat.equals(FormatType.GEO_PARQUET);
         instance.setParametric(isParametric);
 
         if (outputFormat.equals(FormatType.FOREST) || outputFormat.equals(FormatType.I3DM)) {
             instance.setParametric(false);
+            if (inputFormat.equals(FormatType.GEO_PARQUET)) {
+                throw new IllegalArgumentException("GeoParquet input is read for extruded polygons (b3dm) only, not for instances yet.");
+            }
+        }
+        if (command.hasOption(ProcessOptions.ATTRIBUTE_COLUMNS.getLongName())) {
+            List<String> columns = new ArrayList<>();
+            for (String column : command.getOptionValue(ProcessOptions.ATTRIBUTE_COLUMNS.getLongName()).split(",")) {
+                if (!column.isBlank()) {
+                    columns.add(column.trim());
+                }
+            }
+            instance.setAttributeColumns(columns);
+        }
+        if (command.hasOption(ProcessOptions.BOUNDING_BOX.getLongName())) {
+            String[] values = command.getOptionValue(ProcessOptions.BOUNDING_BOX.getLongName()).split(",");
+            if (values.length != 4) {
+                throw new IllegalArgumentException("--boundingBox needs four values: minX,minY,maxX,maxY.");
+            }
+            double[] boundingBox = new double[4];
+            for (int i = 0; i < 4; i++) {
+                boundingBox[i] = Double.parseDouble(values[i].trim());
+            }
+            if (boundingBox[0] >= boundingBox[2] || boundingBox[1] >= boundingBox[3]) {
+                throw new IllegalArgumentException("--boundingBox minimum values must be below the maximum values: minX,minY,maxX,maxY.");
+            }
+            instance.setBoundingBox(boundingBox);
+        }
+        if ((instance.getAttributeColumns() != null || instance.getBoundingBox() != null) && !inputFormat.equals(FormatType.GEO_PARQUET)) {
+            log.warn("[WARN] '--attributeColumns' and '--boundingBox' apply to GeoParquet input only; they are ignored for {}.", inputFormat);
         }
         if (outputFormat.equals(FormatType.FOREST)) {
             // forest shows a growing share of the trees per depth (REPLACE); --refineAdd adds them instead

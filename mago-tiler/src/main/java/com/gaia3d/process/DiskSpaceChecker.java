@@ -201,7 +201,7 @@ public class DiskSpaceChecker {
                 return PHOTOGRAMMETRY;
             } else if (outputFormat == FormatType.I3DM || outputFormat == FormatType.FOREST) {
                 return INSTANCE;
-            } else if (inputFormat == FormatType.SHP || inputFormat == FormatType.GEOJSON || inputFormat == FormatType.GEO_PACKAGE) {
+            } else if (inputFormat == FormatType.SHP || inputFormat == FormatType.GEOJSON || inputFormat == FormatType.GEO_PACKAGE || inputFormat == FormatType.GEO_PARQUET) {
                 return VECTOR;
             }
             return MESH;

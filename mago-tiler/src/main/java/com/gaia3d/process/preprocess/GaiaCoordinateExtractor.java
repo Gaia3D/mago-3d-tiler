@@ -130,7 +130,7 @@ public class GaiaCoordinateExtractor implements PreProcess {
     private Vector3d getOrigin(GaiaScene scene) {
         Vector3d sourceCenter = new Vector3d(0.0d, 0.0d, 0.0d);
         FormatType formatType = globalOptions.getInputFormat();
-        boolean isParametric = formatType == FormatType.CITYGML || formatType == FormatType.INDOORGML || formatType == FormatType.SHP || formatType == FormatType.GEOJSON || formatType == FormatType.GEO_PACKAGE;
+        boolean isParametric = formatType == FormatType.CITYGML || formatType == FormatType.INDOORGML || formatType == FormatType.SHP || formatType == FormatType.GEOJSON || formatType == FormatType.GEO_PACKAGE || formatType == FormatType.GEO_PARQUET;
         if (isParametric) {
 
         } else if (formatType == FormatType.KML) {

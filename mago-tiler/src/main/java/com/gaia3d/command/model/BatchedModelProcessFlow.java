@@ -10,6 +10,7 @@ import com.gaia3d.converter.assimp.AssimpConverterOptions;
 import com.gaia3d.converter.citygml.CityGmlConverter;
 import com.gaia3d.converter.geojson.GeoJsonConverter;
 import com.gaia3d.converter.geopackage.GeoPackageConverter;
+import com.gaia3d.converter.geoparquet.GeoParquetConverter;
 import com.gaia3d.converter.indoorgml.IndoorGmlConverter;
 import com.gaia3d.converter.kml.AttributeReader;
 import com.gaia3d.converter.kml.KmlReader;
@@ -105,6 +106,8 @@ public class BatchedModelProcessFlow implements ProcessFlow {
                 .flipCoordinate(globalOptions.isFlipCoordinate())
                 .threadCount(globalOptions.getMultiThreadCount())
                 .forceCrs(globalOptions.isForceCrs())
+                .attributeColumns(globalOptions.getAttributeColumns())
+                .boundingBox(globalOptions.getBoundingBox())
                 .overrideAltitude(globalOptions.getCommandLine() != null && globalOptions.getCommandLine().hasOption(ProcessOptions.ABSOLUTE_ALTITUDE.getLongName()))
                 .build();
 
@@ -119,6 +122,8 @@ public class BatchedModelProcessFlow implements ProcessFlow {
             converter = new GeoJsonConverter(vectorOptions);
         } else if (formatType == FormatType.GEO_PACKAGE) {
             converter = new GeoPackageConverter(vectorOptions);
+        } else if (formatType == FormatType.GEO_PARQUET) {
+            converter = new GeoParquetConverter(vectorOptions);
         } else {
             AssimpConverterOptions options = AssimpConverterOptions.builder().build();
             options.setSplitByNode(globalOptions.isSplitByNode());
