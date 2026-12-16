@@ -17,14 +17,14 @@ public enum ProcessOptions {
     INPUT_PATH("input", "i", true, true, "[Required] Input directory path"),
     OUTPUT_PATH("output", "o", true, true, "[Required] Output directory path"),
     TEMP_PATH("temp", "t", true, false, "Temporary directory path \n(default: {OUTPUT}/temp)"),
-    INPUT_TYPE("inputType", "it", true, false, "Input files type \n(options: kml, 3ds, fbx, obj, gltf/glb, las/laz, citygml, indoorgml, shp, geojson, gpkg)"),
-    OUTPUT_TYPE("outputType", "ot", true, false, "Output 3DTiles Type [b3dm, i3dm, pnts]"),
+    INPUT_TYPE("inputType", "it", true, false, "Input files type \n(options: kml, 3ds, fbx, obj, gltf/glb, dae, stl, ply, 3mf, x3d, ifc, las/laz, citygml, indoorgml, shp, geojson, gpkg)"),
+    OUTPUT_TYPE("outputType", "ot", true, false, "Output 3DTiles Type [b3dm, i3dm, pnts, forest] \n(default: pnts for las/laz, otherwise b3dm)"),
     LOG_PATH("log", "l", true, false, "Output log file path."),
-    RECURSIVE("recursive", "r", false, false, "Tree directory deep navigation."),
+    RECURSIVE("recursive", "r", false, false, "Tree directory deep navigation. \n(on without the option when the input directory has sub-directories)"),
 
     TERRAIN_PATH("terrain", "te", true, false, "Terrain path for clampToGround (GeoTIFF or a local Quantized Mesh layer.json)"),
     GEOID_PATH("geoid", "ge", true, false, "Geoid file path for height correction, \n(default: Ellipsoid)(options: Ellipsoid, EGM84, EGM96, EGM2008 or GeoTIFF File Path)"),
-    INSTANCE_PATH("instance", "if", true, false, "Instance file path for I3DM \n(default: {OUTPUT}/instance.dae)"),
+    INSTANCE_PATH("instance", "if", true, false, "Instance file path for I3DM \n(default: {INPUT}/instance.dae)"),
 
     MESH_COMPRESSION("meshCompression", "mcp", true, false, "Mesh compression of glTF content \n(default: none)(options: none, quantize, draco)\n(quantize: \"KHR_mesh_quantization\", draco: \"KHR_draco_mesh_compression\" for batched and instanced models)"),
     TEXTURE_COMPRESSION("textureCompression", "tcp", true, false, "Texture compression of glTF content \n(default: none)(options: none, ktx2)\n(none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via \"KHR_texture_basisu\", about 1/8 of the GPU memory)"),
@@ -34,7 +34,8 @@ public enum ProcessOptions {
 
     /* Coordinate Setting Options */
     CRS("crs", "c", true, false, "Set input data CRS (Coordinate Reference System) \n" +
-            "(default: 3857)(options: 4326, 3857, 4978, 32652, 5186...) \n" +
+            "(default: the CRS of the file for shp, geojson and gpkg, 4326 for geojson without one, otherwise 3857) \n" +
+            "(options: 4326, 3857, 4978, 32652, 5186...) \n" +
             "(ECEF: 4978, WGS84: 4326, Web Mercator: 3857)"),
     PROJ4("proj", "p", true, false, "Set Proj4 parameters \n" +
             "(ex: +proj=tmerc +lat_0=...) \n" +
@@ -51,8 +52,8 @@ public enum ProcessOptions {
     ROTATE_X_AXIS("rotateXAxis", "rx", true, false, "Rotate the X-Axis in degrees"),
 
     /* Tiling Control Options */
-    REFINE_ADD("refineAdd", "ra", false, false, "[Tileset] Set 3D Tiles Refine 'ADD' mode"),
-    MAX_COUNT("maxCount", "mx", true, false, "[Tileset] Maximum number of triangles per node."),
+    REFINE_ADD("refineAdd", "ra", false, false, "[Tileset] Set 3D Tiles Refine 'ADD' mode \n(always on for shp, geojson, gpkg, citygml and indoorgml input written as b3dm)"),
+    MAX_COUNT("maxCount", "mx", true, false, "[Deprecated] No effect, kept for compatibility. (was: maximum number of triangles per node)"),
     MIN_LOD("minLod", "nl", true, false, "[Tileset] min level of detail"),
     MAX_LOD("maxLod", "xl", true, false, "[Tileset] Max Level of detail"),
     MIN_GEOMETRIC_ERROR("minGeometricError", "ng", true, false, "[Tileset] Minimum geometric error"),
@@ -61,14 +62,14 @@ public enum ProcessOptions {
 
     // PointCloud Options
     POINT_RATIO("pointRatio", "pcr", true, false, "[PointCloud] Percentage of points from original data"),
-    POINT_PRECISION("sourcePrecision", "sp", false, false, "[PointCloud] Create pointscloud tile with original precision. "),
+    POINT_PRECISION("sourcePrecision", "sp", false, false, "[Deprecated] No effect, kept for compatibility. (was: point cloud tiles with original precision)"),
     POINT_FORCE_4BYTE_RGB("force4ByteRGB", "f4", false, false, "[PointCloud] Force 4Byte RGB for pointscloud tile."),
 
     /* GIS Vector Generate Options */
     FLIP_COORDINATE("flipCoordinate", "fc", false, false, "[GISVector] Flip x, y coordinate for 2D Original Data."),
     ATTRIBUTE_FILTER("attributeFilter", "af", true, false, "[GISVector] Attribute filter setting for extrusion model (ex: \"classification=window,door;type=building\")"),
     // GIS Vector Column Options
-    NAME_COLUMN("nameColumn", "nc", true, false, "[GISVector] Specify the column name for the feature name. \n (default: name)"),
+    NAME_COLUMN("nameColumn", "nc", true, false, "[Deprecated] No effect, kept for compatibility. (was: column name for the feature name)"),
     ALTITUDE_COLUMN("altitudeColumn", "ac", true, false, "[GISVector] Specify the column name for the altitude base height. \n (default: altitude)(units: meters)"),
     HEADING_COLUMN("headingColumn", "hd", true, false, "[GISVector][I3DM] Specify the column name for the heading rotation. \n (default: heading)(units: degrees)"),
     SCALE_COLUMN("scaleColumn", "scl", true, false, "[GISVector][I3DM] Specify the column name for the scale value. \n (default: scale)(units: meters)"),
@@ -87,7 +88,7 @@ public enum ProcessOptions {
     CURVATURE_CORRECTION("curvatureCorrection", "cc", false, false, "[Experimental] Apply curvature correction for ellipsoid surface."),
     UPDATE_ROOT_TRANSFORM("updateRootTransform", "urt", true, false, "[Experimental] Add 16 comma-separated transform values to the root node of tileset.json."),
     TILING_MODE("tilingMode", "tm", true, false, "[Experimental] 3DTiles hierarchy mode \n(default: explicit)(options: explicit, implicit)"),
-    IMPLICIT_SUBTREE_LEVELS("implicitSubtreeLevels", "isl", true, false, "[Experimental] Implicit tiling subtree levels \n(default: 4)"),
+    IMPLICIT_SUBTREE_LEVELS("implicitSubtreeLevels", "isl", true, false, "[Experimental] Implicit tiling subtree levels \n(default: 4)(1 to 10)"),
 
     /* Deprecated Options */
     DEBUG_GLB("glb", "glb", false, false, "[Deprecated] Create glb file with B3DM."),

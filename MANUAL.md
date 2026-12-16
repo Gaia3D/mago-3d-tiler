@@ -154,11 +154,9 @@ for input data formats, various 3D model formats, GIS vector formats, point-clou
 |----------| ----------------- | ----------------------- | ------------------------- |
 | 3D Model | glTF 2.0          | `.gltf`, `.glb`         | **Full**                  |
 |          | FBX               | `.fbx` (ASCII / Binary) | **Full**                  |
-|          | Collada           | `.dae`, `.xml`          | **Full**                  |
+|          | Collada           | `.dae`                  | **Full**                  |
 |          | Wavefront Object  | `.obj`                  | **Full**                  |
-|          | Blender 3D        | `.blend`                | **Full**                  |
 |          | 3D Studio         | `.3ds`, `.ase`          | **Full**                  |
-|          | AutoCAD DXF       | `.dxf`                  | **Full**                  |
 |          | Stereolithography | `.stl`                  | **Full**                  |
 |          | LightWave         | `.lwo`, `.lws`          | **Full**                  |
 |          | DirectX X         | `.x`                    | **Full**                  |
@@ -179,8 +177,11 @@ for input data formats, various 3D model formats, GIS vector formats, point-clou
 ### Supported BIM Input Types
 | Category   | Format Name | Extension(s) | Support Level |
 | ---------- | ----------- | ------------ | ------------- |
-| City Model | CityGML     | `.gml`       | **Partial**   |
+| City Model | CityGML     | `.gml`, `.xml` | **Partial** |
+|            | IndoorGML   | `.gml` (needs `--inputType indoorgml`) | **Partial** |
 | BIM        | IFC (STEP)  | `.ifc`       | **Partial**   |
+
+KML files (`.kml`) that place 3D models are read as well, and are picked first when the input directory holds one. A `.gml` file is read as CityGML unless `--inputType indoorgml` is given.
 
 ## Command Line Options
 
@@ -196,7 +197,7 @@ Options for general program behavior.
 | `-l`, `--log <arg>`  |    No    | Output log file path                                 |
 | `-t`, `--temp <arg>` |    No    | Temporary directory path (Default: `{OUTPUT}/temp`)  |
 | `-lt`, `--leaveTemp` |    No    | Leave temporary files                                |
-| `-r`, `--recursive`  |    No    | Recursive directory traversal                        |
+| `-r`, `--recursive`  |    No    | Recursive directory traversal (on without the option when the input directory has sub-directories) |
 | `-m`, `--merge`      |    No    | Merge multiple `tileset.json` files                  |
 | `-mc`, `--multiThreadCount <arg>` | No | Thread count for pre/post-processing and the photogrammetry stages (Default: half of the CPU cores, at most 3) |
 
@@ -207,18 +208,20 @@ Options for input and output data paths and types. Specify `--inputType` when th
 | --------------------------- | :------: | ----------------------------------------- |
 | `-i`, `--input <arg>`       |   Yes    | Input directory path                      |
 | `-o`, `--output <arg>`      |   Yes    | Output directory path                     |
-| `-it`, `--inputType <arg>`  |    No    | Input file type: `kml`, `3ds`, `fbx`, `obj`, `gltf/glb`, `las/laz`, `citygml`, `indoorgml`, `shp`, `geojson`, `gpkg` |
-| `-ot`, `--outputType <arg>` |    No    | Output 3D Tiles type: `b3dm`, `i3dm`, `pnts` |
+| `-it`, `--inputType <arg>`  |    No    | Input file type: `kml`, `3ds`, `fbx`, `obj`, `gltf/glb`, `dae`, `stl`, `ply`, `3mf`, `x3d`, `ifc`, `las/laz`, `citygml`, `indoorgml`, `shp`, `geojson`, `gpkg` |
+| `-ot`, `--outputType <arg>` |    No    | Output 3D Tiles type: `b3dm`, `i3dm`, `pnts`, `forest` (Default: `pnts` for `las/laz`, otherwise `b3dm`) |
 | `-te`, `--terrain <arg>`    |    No    | GeoTIFF path/directory or local Quantized Mesh `layer.json` for `clampToGround` |
 | `-ge`, `--geoid <arg>`      |    No    | Height reference correction: `Ellipsoid`, `EGM84`, `EGM96`, `EGM2008`, or a custom GeoTIFF path |
-| `-if`, `--instance <arg>`   |    No    | I3DM instance file path (Default: `{OUTPUT}/instance.dae`) |
+| `-if`, `--instance <arg>`   |    No    | I3DM instance file path (Default: `{INPUT}/instance.dae`) |
+
+The input, terrain, geoid and instance paths are only read: read-only folders and mounts work.
 
 ### Coordinate System / Transform Options
 Options for coordinate system and coordinate transformation.
 
 | Option                       | Required | Description                            |
 | ---------------------------- | :------: | -------------------------------------- |
-| `-c`, `--crs <arg>`          |    No    | CRS EPSG code, such as `4326`, `3857`, `4978`, `5186` |
+| `-c`, `--crs <arg>`          |    No    | CRS EPSG code, such as `4326`, `3857`, `4978`, `5186` (Default: the CRS of the file for `shp`, `geojson` and `gpkg`, `4326` for `geojson` without one, otherwise `3857`) |
 | `-p`, `--proj <arg>`         |    No    | Proj4 parameters. When set, `--crs` is ignored |
 | `-xo`, `--xOffset <arg>`     |    No    | X offset for coordinate transform      |
 | `-yo`, `--yOffset <arg>`     |    No    | Y offset for coordinate transform      |
@@ -246,8 +249,7 @@ Options for 3D Tiles tileset generation.
 
 | Option                             | Required | Description                                  |
 | ---------------------------------- | :------: | -------------------------------------------- |
-| `-ra`, `--refineAdd`               |    No    | Set tileset refine mode to `ADD`             |
-| `-mx`, `--maxCount <arg>`          |    No    | Maximum triangles per node                   |
+| `-ra`, `--refineAdd`               |    No    | Set tileset refine mode to `ADD` (always on for `shp`, `geojson`, `gpkg`, `citygml` and `indoorgml` input written as `b3dm`) |
 | `-nl`, `--minLod <arg>`            |    No    | Minimum LOD                                  |
 | `-xl`, `--maxLod <arg>`            |    No    | Maximum LOD                                  |
 | `-ng`, `--minGeometricError <arg>` |    No    | Minimum geometric error                      |
@@ -255,6 +257,7 @@ Options for 3D Tiles tileset generation.
 | `-mp`, `--maxPoints <arg>`         |    No    | Maximum number of points per tile            |
 | `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`) or `draco` (`KHR_draco_mesh_compression`, batched and instanced models) |
 | `-tcp`, `--textureCompression <arg>` | No     | Texture compression: `none` (Default, source JPEG/PNG) or `ktx2` (Basis Universal ETC1S with mipmaps, `KHR_texture_basisu`, about 1/8 of the GPU memory). |
+| `-mts`, `--maxTileTextureSize <arg>` | No     | Batched models: texture budget of one tile, as the side of a square atlas in pixels (Default: `2048`, at least `64`) |
 | `-ul`, `--unlit`                   |    No    | Write unlit materials (`KHR_materials_unlit`): textures show their own colors without scene lighting |
 | `-qt`, `--quantize`                |    No    | Deprecated, same as `--meshCompression quantize` |
 | `-tv`, `--tilesVersion <arg>`      |    No    | 3D Tiles version: `1.0` or `1.1` (Default: `1.1`) |
@@ -266,7 +269,6 @@ Options for point-cloud data conversion.
 | Option                       | Required | Description                  |
 | ---------------------------- | :------: | ---------------------------- |
 | `-pcr`, `--pointRatio <arg>` |    No    | Percentage of sampled points |
-| `-sp`, `--sourcePrecision`   |    No    | Preserve original precision  |
 | `-f4`, `--force4ByteRGB`     |    No    | Force 4-byte RGB             |
 
 ### GIS Vector Options
@@ -275,7 +277,6 @@ Options for GIS vector data conversion.
 | Option                            | Required | Description                               |
 | --------------------------------- | :------: | ----------------------------------------- |
 | `-af`, `--attributeFilter <arg>`  |    No    | Attribute filter for extrusion, such as `classification=window,door;type=building` |
-| `-nc`, `--nameColumn <arg>`       |    No    | Name column (Default: `name`)             |
 | `-hc`, `--heightColumn <arg>`     |    No    | Height column (Default: `height`, meters) |
 | `-ac`, `--altitudeColumn <arg>`   |    No    | Altitude column (Default: `altitude`, meters) |
 | `-hd`, `--headingColumn <arg>`    |    No    | Heading column for I3DM (Default: `heading`, degrees) |
@@ -297,7 +298,7 @@ These options are available but may change in future releases.
 | `-cc`, `--curvatureCorrection`          |    No    | Apply ellipsoid curvature correction         |
 | `-urt`, `--updateRootTransform <arg>`   |    No    | Add 16 comma-separated transform values to the root node of `tileset.json` |
 | `-tm`, `--tilingMode <arg>`             |    No    | 3D Tiles hierarchy mode: `explicit` or `implicit` |
-| `-isl`, `--implicitSubtreeLevels <arg>` |    No    | Implicit tiling subtree levels (Default: `4`) |
+| `-isl`, `--implicitSubtreeLevels <arg>` |    No    | Implicit tiling subtree levels (Default: `4`, `1` to `10`) |
 
 ### Deprecated Options
 These options remain for compatibility and should be avoided in new workflows.
@@ -306,6 +307,9 @@ These options remain for compatibility and should be avoided in new workflows.
 | --------------------------------- | :------: | -------------------------------- |
 | `-glb`, `--glb`                   |    No    | Deprecated GLB generation        |
 | `-igtx`, `--ignoreTextures`       |    No    | Deprecated texture ignore option |
+| `-mx`, `--maxCount <arg>`         |    No    | No effect, kept for compatibility (was: maximum triangles per node) |
+| `-sp`, `--sourcePrecision`        |    No    | No effect, kept for compatibility (was: original point cloud precision) |
+| `-nc`, `--nameColumn <arg>`       |    No    | No effect, kept for compatibility (was: name column) |
 
 ## Batched Model Conversion Cases
 

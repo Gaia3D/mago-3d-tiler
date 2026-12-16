@@ -45,7 +45,7 @@ docker pull gaia3d/mago-3d-tiler
 ```
 #### running the Docker image:
 ```
-docker run --rm -v "/workspace:/workspace" gaia3d/mago-3d-tiler -input /workspace/3ds-samples -output /workspace/sample-3d-tiles -crs 5186
+docker run --rm -v "/workspace:/workspace" gaia3d/mago-3d-tiler --input /workspace/3ds-samples --output /workspace/sample-3d-tiles --crs 5186
 ```
 #### running with Draco / KTX2 compression:
 ```bash
@@ -103,26 +103,32 @@ Usage: command options
  -t, --temp <arg>                      Temporary directory path
                                        (default: {OUTPUT}/temp)
  -it, --inputType <arg>                Input files type
-                                       (options: kml, 3ds, fbx, obj, gltf/glb, las/laz, citygml, indoorgml, shp, geojson, gpkg)
- -ot, --outputType <arg>               Output 3DTiles Type [b3dm, i3dm, pnts]
+                                       (options: kml, 3ds, fbx, obj, gltf/glb, dae, stl, ply, 3mf, x3d, ifc, las/laz, citygml, indoorgml, shp, geojson, gpkg)
+ -ot, --outputType <arg>               Output 3DTiles Type [b3dm, i3dm, pnts, forest]
+                                       (default: pnts for las/laz, otherwise b3dm)
  -l, --log <arg>                       Output log file path.
  -r, --recursive                       Tree directory deep navigation.
+                                       (on without the option when the input directory has sub-directories)
  -te, --terrain <arg>                  Terrain path for clampToGround (GeoTIFF or a local Quantized Mesh layer.json)
  -ge, --geoid <arg>                    Geoid file path for height correction,
                                        (default: Ellipsoid)(options: Ellipsoid, EGM84, EGM96, EGM2008 or GeoTIFF File Path)
  -if, --instance <arg>                 Instance file path for I3DM
-                                       (default: {OUTPUT}/instance.dae)
+                                       (default: {INPUT}/instance.dae)
  -mcp, --meshCompression <arg>         Mesh compression of glTF content
                                        (default: none)(options: none, quantize, draco)
                                        (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched and instanced models)
  -tcp, --textureCompression <arg>      Texture compression of glTF content
                                        (default: none)(options: none, ktx2)
                                        (none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via "KHR_texture_basisu", about 1/8 of the GPU memory)
+ -mts, --maxTileTextureSize <arg>      [Batched] Texture budget of one tile, as the side of a square atlas in pixels: the atlases of a tile hold at most size x size texels together, so a tile needs at
+                                       most size x size x 4 bytes of GPU memory
+                                       (default: 2048)
  -ul, --unlit                          Write unlit materials via "KHR_materials_unlit" Extension, so textures show their own colors without scene lighting
  -tv, --tilesVersion <arg>             3DTiles Version
                                        (default: 1.1)(options: 1.0, 1.1)
  -c, --crs <arg>                       Set input data CRS (Coordinate Reference System)
-                                       (default: 3857)(options: 4326, 3857, 4978, 32652, 5186...)
+                                       (default: the CRS of the file for shp, geojson and gpkg, 4326 for geojson without one, otherwise 3857)
+                                       (options: 4326, 3857, 4978, 32652, 5186...)
                                        (ECEF: 4978, WGS84: 4326, Web Mercator: 3857)
  -p, --proj <arg>                      Set Proj4 parameters
                                        (ex: +proj=tmerc +lat_0=...)
@@ -134,19 +140,19 @@ Usage: command options
  -lat, --latitude <arg>                Latitude value for coordinate transformation. (The lon lat option must be used together).
  -rx, --rotateXAxis <arg>              Rotate the X-Axis in degrees
  -ra, --refineAdd                      [Tileset] Set 3D Tiles Refine 'ADD' mode
- -mx, --maxCount <arg>                 [Tileset] Maximum number of triangles per node.
+                                       (always on for shp, geojson, gpkg, citygml and indoorgml input written as b3dm)
+ -mx, --maxCount <arg>                 [Deprecated] No effect, kept for compatibility. (was: maximum number of triangles per node)
  -nl, --minLod <arg>                   [Tileset] min level of detail
  -xl, --maxLod <arg>                   [Tileset] Max Level of detail
  -ng, --minGeometricError <arg>        [Tileset] Minimum geometric error
  -mg, --maxGeometricError <arg>        [Tileset] Maximum geometric error
  -mp, --maxPoints <arg>                [Tileset] Maximum number of points per a tile
  -pcr, --pointRatio <arg>              [PointCloud] Percentage of points from original data
- -sp, --sourcePrecision                [PointCloud] Create pointscloud tile with original precision.
+ -sp, --sourcePrecision                [Deprecated] No effect, kept for compatibility. (was: point cloud tiles with original precision)
  -f4, --force4ByteRGB                  [PointCloud] Force 4Byte RGB for pointscloud tile.
  -fc, --flipCoordinate                 [GISVector] Flip x, y coordinate for 2D Original Data.
  -af, --attributeFilter <arg>          [GISVector] Attribute filter setting for extrusion model (ex: "classification=window,door;type=building")
- -nc, --nameColumn <arg>               [GISVector] Specify the column name for the feature name.
-                                       (default: name)
+ -nc, --nameColumn <arg>               [Deprecated] No effect, kept for compatibility. (was: column name for the feature name)
  -ac, --altitudeColumn <arg>           [GISVector] Specify the column name for the altitude base height.
                                        (default: altitude)(units: meters)
  -hd, --headingColumn <arg>            [GISVector][I3DM] Specify the column name for the heading rotation.
@@ -172,7 +178,7 @@ Usage: command options
  -tm, --tilingMode <arg>               [Experimental] 3DTiles hierarchy mode
                                        (default: explicit)(options: explicit, implicit)
  -isl, --implicitSubtreeLevels <arg>   [Experimental] Implicit tiling subtree levels
-                                       (default: 4)
+                                       (default: 4)(1 to 10)
  -glb, --glb                           [Deprecated] Create glb file with B3DM.
  -igtx, --ignoreTextures               [Deprecated] Ignore diffuse textures.
  -qt, --quantize                       [Deprecated] Same as '--meshCompression quantize'.

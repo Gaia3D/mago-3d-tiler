@@ -15,11 +15,15 @@ import java.util.Objects;
 @NoArgsConstructor
 public class OptionsCorrector {
 
+    /**
+     * An input path (input, terrain, geoid, instance model) only has to exist and be readable: nothing is written
+     * to it, so a read-only folder or mount is fine.
+     */
     public static void checkExistInputPath(File path) throws IllegalArgumentException, IOException {
         if (!path.exists()) {
             throw new FileExistsException(String.format("%s path is not exist.", path));
-        } else if (!path.canWrite()) {
-            throw new IOException(String.format("%s path is not writable.", path));
+        } else if (!path.canRead()) {
+            throw new IOException(String.format("%s path is not readable.", path));
         }
     }
 

@@ -443,6 +443,12 @@ public class GlobalOptions {
             }
         }
 
+        for (ProcessOptions noEffect : List.of(ProcessOptions.MAX_COUNT, ProcessOptions.POINT_PRECISION, ProcessOptions.NAME_COLUMN)) {
+            if (command.hasOption(noEffect.getLongName())) {
+                log.warn("[WARN] '--{}' has no effect and is ignored.", noEffect.getLongName());
+            }
+        }
+
         instance.setDebug(command.hasOption(ProcessOptions.DEBUG.getLongName()));
         instance.setValidationReport(command.hasOption(ProcessOptions.VALIDATION_REPORT.getLongName()));
         boolean isRefineAdd = command.hasOption(ProcessOptions.REFINE_ADD.getLongName());
@@ -530,7 +536,7 @@ public class GlobalOptions {
         long maxMemory = Runtime.getRuntime().maxMemory();
         long recommendedMemory = GlobalConstants.DEFAULT_RECOMMENDED_MEMORY;
         if (maxMemory < recommendedMemory) {
-            log.warn("Maximum memory is less than the recommended 16GB. Current max memory: {} GB. \n Consider allocating more memory for better performance.", maxMemory / (1024 * 1024 * 1024));
+            log.warn("Maximum memory is less than the recommended {}GB. Current max memory: {} GB. \n Consider allocating more memory for better performance.", recommendedMemory / (1024 * 1024 * 1024), maxMemory / (1024 * 1024 * 1024));
         }
     }
 
