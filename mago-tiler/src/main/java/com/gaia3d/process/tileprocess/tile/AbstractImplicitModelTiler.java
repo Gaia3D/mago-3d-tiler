@@ -257,16 +257,33 @@ public abstract class AbstractImplicitModelTiler extends DefaultTiler implements
                 Math.toRadians(boundingBox.getMaxX()), Math.toRadians(boundingBox.getMaxY()), boundingBox.getMinZ(), boundingBox.getMaxZ()};
     }
 
-    private GaiaBoundingBox squareXY(GaiaBoundingBox boundingBox) {
+    /**
+     * The root cell: the box grown to a square in degrees, to the north or to the east. A side that would leave the
+     * longitude or latitude range is shifted back, and cut to the range when it is longer than the range, so a wide
+     * extent gets a rectangular root (a region quadtree halves both sides, whatever their ratio).
+     */
+    static GaiaBoundingBox squareXY(GaiaBoundingBox boundingBox) {
         GaiaBoundingBox square = boundingBox.clone();
         double lengthX = square.getMaxX() - square.getMinX();
         double lengthY = square.getMaxY() - square.getMinY();
         if (lengthX > lengthY) {
-            square.setMaxY(square.getMaxY() + (lengthX - lengthY));
+            double[] range = growWithin(square.getMinY(), square.getMaxY(), lengthX, -90.0d, 90.0d);
+            square.setMinY(range[0]);
+            square.setMaxY(range[1]);
         } else {
-            square.setMaxX(square.getMaxX() + (lengthY - lengthX));
+            double[] range = growWithin(square.getMinX(), square.getMaxX(), lengthY, -180.0d, 180.0d);
+            square.setMinX(range[0]);
+            square.setMaxX(range[1]);
         }
         return square;
+    }
+
+    private static double[] growWithin(double min, double max, double length, double lower, double upper) {
+        double grownMax = max + (length - (max - min));
+        if (grownMax <= upper) {
+            return new double[]{min, grownMax};
+        }
+        return new double[]{Math.max(lower, min - (grownMax - upper)), upper};
     }
 
     private GaiaBoundingBox childBoundingBox(GaiaBoundingBox parent, int childIndex) {

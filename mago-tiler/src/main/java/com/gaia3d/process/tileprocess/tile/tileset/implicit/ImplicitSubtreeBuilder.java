@@ -76,58 +76,52 @@ public class ImplicitSubtreeBuilder {
     }
 
     public List<ImplicitSubtreeArtifact> build() {
-        Set<ImplicitTileCoordinate> subtreeRoots = findSubtreeRoots();
+        // one pass over the tiles: each tile goes to the subtree it lies in, so the work grows with the tile count
+        Map<ImplicitTileCoordinate, List<ImplicitTileCoordinate>> tilesBySubtree = groupBySubtreeRoot(availableTiles);
+        Map<ImplicitTileCoordinate, List<ImplicitTileCoordinate>> contentsBySubtree = groupBySubtreeRoot(availableContents);
+        Set<ImplicitTileCoordinate> subtreeRoots = new HashSet<>(tilesBySubtree.keySet());
+        subtreeRoots.add(ImplicitTileCoordinate.root());
+        Map<ImplicitTileCoordinate, List<ImplicitTileCoordinate>> childSubtrees = new HashMap<>();
+        for (ImplicitTileCoordinate subtreeRoot : subtreeRoots) {
+            if (subtreeRoot.level() >= subtreeLevels) {
+                childSubtrees.computeIfAbsent(subtreeRoot.ancestor(subtreeRoot.level() - subtreeLevels), key -> new ArrayList<>()).add(subtreeRoot);
+            }
+        }
+
         List<ImplicitSubtreeArtifact> artifacts = new ArrayList<>();
         for (ImplicitTileCoordinate subtreeRoot : subtreeRoots.stream().sorted(Comparator.comparingInt(ImplicitTileCoordinate::level)
                 .thenComparingInt(ImplicitTileCoordinate::x)
                 .thenComparingInt(ImplicitTileCoordinate::y)
                 .thenComparingInt(ImplicitTileCoordinate::z)).toList()) {
-            artifacts.add(buildSubtree(subtreeRoot, subtreeRoots));
+            artifacts.add(buildSubtree(subtreeRoot, tilesBySubtree.getOrDefault(subtreeRoot, List.of()),
+                    contentsBySubtree.getOrDefault(subtreeRoot, List.of()), childSubtrees.getOrDefault(subtreeRoot, List.of())));
         }
         return artifacts;
     }
 
-    private Set<ImplicitTileCoordinate> findSubtreeRoots() {
-        Set<ImplicitTileCoordinate> subtreeRoots = new HashSet<>();
-        subtreeRoots.add(ImplicitTileCoordinate.root());
-        for (ImplicitTileCoordinate coordinate : availableTiles) {
+    private Map<ImplicitTileCoordinate, List<ImplicitTileCoordinate>> groupBySubtreeRoot(Set<ImplicitTileCoordinate> coordinates) {
+        Map<ImplicitTileCoordinate, List<ImplicitTileCoordinate>> groups = new HashMap<>();
+        for (ImplicitTileCoordinate coordinate : coordinates) {
             int rootLevel = (coordinate.level() / subtreeLevels) * subtreeLevels;
-            subtreeRoots.add(coordinate.ancestor(rootLevel));
+            groups.computeIfAbsent(coordinate.ancestor(rootLevel), key -> new ArrayList<>()).add(coordinate);
         }
-        return subtreeRoots;
+        return groups;
     }
 
-    private ImplicitSubtreeArtifact buildSubtree(ImplicitTileCoordinate subtreeRoot, Set<ImplicitTileCoordinate> subtreeRoots) {
+    private ImplicitSubtreeArtifact buildSubtree(ImplicitTileCoordinate subtreeRoot, List<ImplicitTileCoordinate> tiles,
+                                                 List<ImplicitTileCoordinate> contents, List<ImplicitTileCoordinate> childSubtreeRoots) {
         Bitset tileBits = new Bitset(tileAvailabilityLength());
         Bitset contentBits = new Bitset(tileAvailabilityLength());
         Bitset childSubtreeBits = new Bitset(childSubtreeAvailabilityLength());
 
-        for (ImplicitTileCoordinate coordinate : availableTiles) {
-            if (!isInsideSubtree(subtreeRoot, coordinate)) {
-                continue;
-            }
-            int bitIndex = availabilityBitIndex(subtreeRoot, coordinate);
-            tileBits.set(bitIndex);
+        for (ImplicitTileCoordinate coordinate : tiles) {
+            tileBits.set(availabilityBitIndex(subtreeRoot, coordinate));
         }
-
-        for (ImplicitTileCoordinate coordinate : availableContents) {
-            if (!isInsideSubtree(subtreeRoot, coordinate)) {
-                continue;
-            }
-            int bitIndex = availabilityBitIndex(subtreeRoot, coordinate);
-            contentBits.set(bitIndex);
+        for (ImplicitTileCoordinate coordinate : contents) {
+            contentBits.set(availabilityBitIndex(subtreeRoot, coordinate));
         }
-
-        int childSubtreeLevel = subtreeRoot.level() + subtreeLevels;
-        for (ImplicitTileCoordinate childSubtreeRoot : subtreeRoots) {
-            if (childSubtreeRoot.level() != childSubtreeLevel) {
-                continue;
-            }
-            if (!isChildSubtreeOf(subtreeRoot, childSubtreeRoot)) {
-                continue;
-            }
-            int bitIndex = childSubtreeRoot.localMortonIndex(subtreeLevels, subtreeRoot, subdivisionScheme);
-            childSubtreeBits.set(bitIndex);
+        for (ImplicitTileCoordinate childSubtreeRoot : childSubtreeRoots) {
+            childSubtreeBits.set(childSubtreeRoot.localMortonIndex(subtreeLevels, subtreeRoot, subdivisionScheme));
         }
 
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -135,7 +129,7 @@ public class ImplicitSubtreeBuilder {
         Availability tileAvailability = availability(tileBits, tileAvailabilityLength(), buffer, bufferViews);
         Availability contentAvailability = availability(contentBits, tileAvailabilityLength(), buffer, bufferViews);
         Availability childSubtreeAvailability = availability(childSubtreeBits, childSubtreeAvailabilityLength(), buffer, bufferViews);
-        Map<String, Object> propertyTable = tilePropertyTable(subtreeRoot, buffer, bufferViews);
+        Map<String, Object> propertyTable = tilePropertyTable(subtreeRoot, tiles, buffer, bufferViews);
 
         String subtreeUri = subtreeUri(subtreeRoot);
         String bufferUri = bufferUri(subtreeRoot);
@@ -174,12 +168,11 @@ public class ImplicitSubtreeBuilder {
      * The metadata of the available tiles of a subtree, in the order of their availability bits, or null without
      * metadata. Every available tile needs a value for each property, as the schema declares it for all tables.
      */
-    private Map<String, Object> tilePropertyTable(ImplicitTileCoordinate subtreeRoot, ByteArrayOutputStream buffer, List<SubtreeBufferView> bufferViews) {
+    private Map<String, Object> tilePropertyTable(ImplicitTileCoordinate subtreeRoot, List<ImplicitTileCoordinate> subtreeTiles, ByteArrayOutputStream buffer, List<SubtreeBufferView> bufferViews) {
         if (!hasTileMetadata()) {
             return null;
         }
-        List<ImplicitTileCoordinate> tiles = availableTiles.stream()
-                .filter(coordinate -> isInsideSubtree(subtreeRoot, coordinate))
+        List<ImplicitTileCoordinate> tiles = subtreeTiles.stream()
                 .sorted(Comparator.comparingInt(coordinate -> availabilityBitIndex(subtreeRoot, coordinate)))
                 .toList();
         if (tiles.isEmpty()) {
@@ -214,19 +207,6 @@ public class ImplicitSubtreeBuilder {
         propertyTable.put("count", tiles.size());
         propertyTable.put("properties", properties);
         return propertyTable;
-    }
-
-    private boolean isInsideSubtree(ImplicitTileCoordinate subtreeRoot, ImplicitTileCoordinate coordinate) {
-        int localLevel = coordinate.level() - subtreeRoot.level();
-        if (localLevel < 0 || localLevel >= subtreeLevels) {
-            return false;
-        }
-        return coordinate.ancestor(subtreeRoot.level()).equals(subtreeRoot);
-    }
-
-    private boolean isChildSubtreeOf(ImplicitTileCoordinate subtreeRoot, ImplicitTileCoordinate childSubtreeRoot) {
-        return childSubtreeRoot.level() > subtreeRoot.level()
-                && childSubtreeRoot.ancestor(subtreeRoot.level()).equals(subtreeRoot);
     }
 
     private int availabilityBitIndex(ImplicitTileCoordinate subtreeRoot, ImplicitTileCoordinate coordinate) {

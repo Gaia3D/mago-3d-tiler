@@ -14,7 +14,6 @@ import com.gaia3d.process.tileprocess.tile.tileset.node.Node;
 import com.gaia3d.util.DecimalUtils;
 import com.gaia3d.util.GlobeUtils;
 import lombok.extern.slf4j.Slf4j;
-import org.apache.commons.io.FileUtils;
 import org.joml.Matrix4d;
 import org.joml.Vector3d;
 
@@ -149,7 +148,7 @@ public class TileMerger {
         // find all tileset.json files
         log.info("[Merge] searching for tileset.json files in {}.", inputPath);
         List<File> tilesetJsons;
-        tilesetJsons = findAllTilesetJsons(inputPath);
+        tilesetJsons = findAllTilesetJsons(inputPath, tilesetPath);
         log.info("[Merge] found {} tileset.json files.", tilesetJsons.size());
         if (tilesetJsons.isEmpty()) {
             log.warn("[Merge] No tileset.json files found.");
@@ -405,32 +404,30 @@ public class TileMerger {
         return outputChildren;
     }
 
-    private List<File> findAllTilesetJsons(File inputPath) {
-        int maxDepth = 2;
-        if (globalOptions.isRecursive()) {
-            maxDepth = MAXIMUM_DEPTH;
-        }
-
-        List<File> files = (List<File>) FileUtils.listFiles(inputPath, new String[]{"json"}, true);
-        files.removeIf(file -> !file.getName().equals("tileset.json"));
+    /**
+     * The tileset.json files below the input directory, sorted by path. A directory with a tileset.json is one tileset:
+     * its own directories (data, subtrees) are not searched. The merged tileset.json of an earlier run in the same
+     * place is not an input.
+     */
+    static List<File> findAllTilesetJsons(File inputPath, File mergedTilesetPath) {
+        List<File> files = new ArrayList<>();
+        collectTilesetJsons(inputPath, mergedTilesetPath == null ? null : mergedTilesetPath.getAbsoluteFile(), files, 0);
+        files.sort(null);
         return files;
     }
 
-    private List<File> findAllTilesetJsons(File inputPath, int maxDepth) {
-        List<File> files = new ArrayList<>();
-        if (inputPath.isDirectory()) {
-            File[] subFiles = inputPath.listFiles();
-            if (subFiles != null) {
-                for (File subFile : subFiles) {
-                    if (subFile.isDirectory() && maxDepth > 0) {
-                        files.addAll(findAllTilesetJsons(subFile, maxDepth - 1));
-                    } else if (subFile.getName().equals("tileset.json")) {
-                        files.add(subFile);
-                    }
-                }
+    private static void collectTilesetJsons(File directory, File mergedTilesetPath, List<File> files, int depth) {
+        File tilesetJson = new File(directory, "tileset.json");
+        if (tilesetJson.isFile() && !tilesetJson.getAbsoluteFile().equals(mergedTilesetPath)) {
+            files.add(tilesetJson);
+            return;
+        }
+        File[] subDirectories = depth < MAXIMUM_DEPTH ? directory.listFiles(File::isDirectory) : null;
+        if (subDirectories != null) {
+            for (File subDirectory : subDirectories) {
+                collectTilesetJsons(subDirectory, mergedTilesetPath, files, depth + 1);
             }
         }
-        return files;
     }
 
     /* getRelativePath */
