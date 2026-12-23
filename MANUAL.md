@@ -253,7 +253,7 @@ Options for 3D Tiles tileset generation.
 | `-ng`, `--minGeometricError <arg>` |    No    | Minimum geometric error                      |
 | `-mg`, `--maxGeometricError <arg>` |    No    | Maximum geometric error                      |
 | `-mp`, `--maxPoints <arg>`         |    No    | Maximum number of points per tile            |
-| `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`) or `draco` (`KHR_draco_mesh_compression`, batched and instanced models) |
+| `-mcp`, `--meshCompression <arg>`  |    No    | Mesh compression: `none` (Default), `quantize` (`KHR_mesh_quantization`), `draco` (`KHR_draco_mesh_compression`, batched and instanced models) or `meshopt` (`EXT_meshopt_compression`, 3D Tiles 1.1 point clouds) |
 | `-tcp`, `--textureCompression <arg>` | No     | Texture compression: `none` (Default, source JPEG/PNG) or `ktx2` (Basis Universal ETC1S with mipmaps, `KHR_texture_basisu`, about 1/8 of the GPU memory). |
 | `-ul`, `--unlit`                   |    No    | Write unlit materials (`KHR_materials_unlit`): textures show their own colors without scene lighting |
 | `-qt`, `--quantize`                |    No    | Deprecated, same as `--meshCompression quantize` |
@@ -363,16 +363,18 @@ java -jar mago-3d-tiler.jar --input "/input_path/kml_with_collada" --inputType "
 ---
 
 ### Compressing Geometry and Textures (Draco / KTX2 / Unlit)
-Batched (b3dm/glb) and instanced (i3dm) models can compress their geometry and textures. The options can be combined.
+Batched (b3dm/glb) and instanced (i3dm) models can compress their geometry and textures, point clouds their points. The options can be combined.
 
 | Option | Extension | Effect |
 | ------ | --------- | ------ |
 | `--meshCompression draco` | `KHR_draco_mesh_compression` | Geometry about 30-40% of its original size. Positions are quantized to 16 bits, texture coordinates to 14 and colors to 8; normals and feature IDs are kept exact |
 | `--meshCompression quantize` | `KHR_mesh_quantization` | 16-bit positions and byte normals, about 10% smaller geometry; same as the former `--quantize` |
+| `--meshCompression meshopt` | `EXT_meshopt_compression` | Lossless compression of point cloud tiles written with `-tilesVersion 1.1`; the points of a tile are reordered |
 | `--textureCompression ktx2` | `KHR_texture_basisu` | Basis Universal ETC1S textures with mipmaps, about 1/8 of the GPU memory of JPEG/PNG; conversion takes about 2.5 times longer |
 | `--unlit` | `KHR_materials_unlit` | Textures show their own colors without scene lighting, suited to photo-textured buildings |
 
 Draco applies to batched (b3dm, glb) and instanced (i3dm) models; pnts content is written uncompressed with a warning.
+Meshopt applies to 3D Tiles 1.1 point clouds; all other content is written uncompressed with a warning.
 Viewers must support the extensions used (CesiumJS supports all of them).
 With `-tilesVersion 1.0`, KTX2 textures are embedded in the glTF instead of the data URIs 1.0 content otherwise uses, so the viewer must support `KHR_texture_basisu` for 1.0 content as well.
 
@@ -387,6 +389,11 @@ java -jar mago-3d-tiler.jar --input "/input_path/obj" --output "/output_path/obj
 ```
 
 For photogrammetry (`--photogrammetry`), `--meshCompression quantize --textureCompression ktx2 --unlit` is the tested combination.
+
+Point cloud:
+```
+java -jar mago-3d-tiler.jar --input "/input_path/las" --output "/output_path/las" --inputType las --crs 5186 --tilesVersion 1.1 --meshCompression meshopt
+```
 
 ## GPU Instance Model Conversion Cases
 

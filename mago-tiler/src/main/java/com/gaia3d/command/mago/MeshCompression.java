@@ -6,7 +6,8 @@ package com.gaia3d.command.mago;
 public enum MeshCompression {
     NONE,
     QUANTIZE, // KHR_mesh_quantization
-    DRACO; // KHR_draco_mesh_compression
+    DRACO, // KHR_draco_mesh_compression
+    MESHOPT; // EXT_meshopt_compression
 
     public static MeshCompression fromOption(String value) {
         if (value == null || value.isBlank()) {
@@ -17,6 +18,6 @@ public enum MeshCompression {
                 return compression;
             }
         }
-        throw new IllegalArgumentException("Invalid mesh compression: " + value + " (options: none, quantize, draco)");
+        throw new IllegalArgumentException("Invalid mesh compression: " + value + " (options: none, quantize, draco, meshopt)");
     }
 }

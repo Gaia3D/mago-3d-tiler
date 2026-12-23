@@ -15,7 +15,8 @@ class CompressionOptionTest {
         assertEquals(MeshCompression.NONE, MeshCompression.fromOption("none"));
         assertEquals(MeshCompression.QUANTIZE, MeshCompression.fromOption("Quantize"));
         assertEquals(MeshCompression.DRACO, MeshCompression.fromOption("draco"));
-        assertThrows(IllegalArgumentException.class, () -> MeshCompression.fromOption("meshopt"));
+        assertEquals(MeshCompression.MESHOPT, MeshCompression.fromOption("meshopt"));
+        assertThrows(IllegalArgumentException.class, () -> MeshCompression.fromOption("zip"));
     }
 
     @Test

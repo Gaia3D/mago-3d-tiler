@@ -28,7 +28,7 @@ To regenerate the report from source:
 |---|---|
 | Apache License 2.0 | Apache Log4j, Apache Commons, Jackson, Woodstox, Guava, citygml4j, xml-objects (gml-objects, xal-objects, classindex), Proj4J, Eclipse ImageN, EJML, ehcache, SQLite JDBC, Kotlin stdlib, aircompressor, Disruptor, FastInfoset, json-simple, xml-commons-resolver, Jakarta Inject, API Guardian, annotations (JSR-305, Error Prone, J2ObjC, JetBrains), KTX-Software, Basis Universal, astc-encoder, Draco |
 | BSD 2/3-Clause | LWJGL, Assimp, Zstandard, jai-imageio-core, HSQLDB, ANTLR, Janino, Units of Measurement (indriya, si-units), stax2-api, PicoContainer, BigInt (Huldra) |
-| MIT | JOML, JglTF, SLF4J, Openize.Drako (Java port of Google Draco), DuckDB JDBC and its native library, GeographicLib-Java, Checker Framework, stb, libffi, liburing |
+| MIT | JOML, JglTF, SLF4J, Openize.Drako (Java port of Google Draco), DuckDB JDBC and its native library, GeographicLib-Java, Checker Framework, stb, meshoptimizer, libffi, liburing |
 | GNU LGPL 2.1 | GeoTools, ImageIO-Ext, laszip4j, jgridshift |
 | Eclipse Public License 1.0 / 2.0 | Eclipse EMF, Eclipse XSD, JTS Topology Suite (EPL 2.0 / EDL 1.0), Jakarta Annotations |
 | CDDL 1.1 (elected from CDDL / GPL-2.0 with Classpath Exception) | JAXB API/Runtime, javax.activation, istack-commons, stax-ex |
@@ -59,6 +59,7 @@ libktx is not taken from LWJGL: it is built from KTX-Software v4.3.2 without the
 | KTX-Software — Copyright (c) The Khronos Group Inc., including Basis Universal (Binomial LLC, Apache License 2.0), astc-encoder (Arm Limited, Apache License 2.0) and Zstandard (Meta Platforms, Inc., BSD 3-Clause) | Apache License 2.0 | `ktx_license.txt` |
 | OpenGL registry — Copyright (c) The Khronos Group Inc. | MIT-style | `khronos_license.txt` |
 | stb — Sean Barrett | MIT or Public Domain | `stb_license.txt` |
+| meshoptimizer — Copyright (c) 2016-2019 Arseny Kapoulkine | MIT | `meshoptimizer_license.txt` |
 | libffi — Copyright (c) Anthony Green, Red Hat, Inc. and others | MIT | `libffi_license.txt` |
 | liburing — Copyright 2020 Jens Axboe | MIT | `liburing_license.txt` |
 

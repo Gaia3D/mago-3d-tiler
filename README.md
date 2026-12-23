@@ -23,7 +23,7 @@ developed with Java, this open-source marvel stands as a beacon for flexibility 
 - **Point Cloud Precision**: Bring your detailed point cloud data (***LAS, LAZ***) into the fold with pinpoint accuracy.​
 - **2D to 3D Extrusion**: Turn 2D geospatial data (***ESRI SHP, GeoJSON, GeoPackage***) into detailed 3D extrusion models, breathing life into flat representations.​
 - **On-The-Fly CRS Conversion**: Leverage the power of multi-threading and on-the-fly coordinate conversion with comprehensive PCS and GCS support via the Proj4 library.​
-- **Lightweight Output**: Compress geometry with ***Draco*** (`--meshCompression draco`) and textures with ***KTX2*** (`--textureCompression ktx2`), and write unlit materials (`--unlit`).
+- **Lightweight Output**: Compress geometry with ***Draco*** (`--meshCompression draco`), point clouds with ***Meshopt*** (`--meshCompression meshopt`) and textures with ***KTX2*** (`--textureCompression ktx2`), and write unlit materials (`--unlit`).
 
 ## Quick Start Guide
 download the mago-3d-tiler jar file or use the Docker image to get started quickly.
@@ -113,8 +113,8 @@ Usage: command options
  -if, --instance <arg>                 Instance file path for I3DM
                                        (default: {OUTPUT}/instance.dae)
  -mcp, --meshCompression <arg>         Mesh compression of glTF content
-                                       (default: none)(options: none, quantize, draco)
-                                       (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched and instanced models)
+                                       (default: none)(options: none, quantize, draco, meshopt)
+                                       (quantize: "KHR_mesh_quantization", draco: "KHR_draco_mesh_compression" for batched and instanced models, meshopt: "EXT_meshopt_compression" for 3D Tiles 1.1 point clouds)
  -tcp, --textureCompression <arg>      Texture compression of glTF content
                                        (default: none)(options: none, ktx2)
                                        (none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via "KHR_texture_basisu", about 1/8 of the GPU memory)

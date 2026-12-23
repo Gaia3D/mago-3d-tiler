@@ -12,8 +12,9 @@ import de.javagl.jgltf.impl.v2.*;
 import de.javagl.jgltf.model.GltfConstants;
 import de.javagl.jgltf.model.GltfModel;
 import de.javagl.jgltf.model.GltfModels;
-import de.javagl.jgltf.model.io.GltfModelWriter;
 import de.javagl.jgltf.model.io.v2.GltfAssetV2;
+import de.javagl.jgltf.model.io.v2.GltfAssetWriterV2;
+import de.javagl.jgltf.model.io.v2.GltfAssetsV2;
 import lombok.extern.slf4j.Slf4j;
 import org.joml.Matrix4d;
 import org.joml.Quaterniond;
@@ -21,7 +22,9 @@ import org.joml.Vector3d;
 import org.lwjgl.opengl.GL20;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
@@ -38,19 +41,28 @@ import java.util.Map;
 @Slf4j
 public class PointCloudGltfWriter extends GltfWriter {
 
-    public PointCloudGltfWriter() {
+    private final boolean meshopt;
+
+    public PointCloudGltfWriter(boolean meshopt) {
         super();
+        this.meshopt = meshopt;
     }
 
     public PointCloudGltfWriter(GltfWriterOptions gltfOptions) {
         super(gltfOptions);
+        this.meshopt = false;
     }
 
     public void writeGlb(PointCloudBuffer pointCloudBuffer, GaiaFeatureTable featureTable, GaiaBatchTable batchTable, File outputPath) {
         try {
             GltfModel gltfModel = convert(pointCloudBuffer, featureTable, batchTable, outputPath);
-            GltfModelWriter writer = new GltfModelWriter();
-            writer.writeBinary(gltfModel, outputPath);
+            GltfAssetV2 asset = GltfAssetsV2.createBinary(gltfModel);
+            if (meshopt) {
+                asset = MeshoptCompressor.compress(asset);
+            }
+            try (OutputStream outputStream = new FileOutputStream(outputPath)) {
+                new GltfAssetWriterV2().writeBinary(asset, outputStream);
+            }
         } catch (IOException e) {
             log.error("[ERROR] :", e);
             log.error("[ERROR] Failed to write glb file.");
