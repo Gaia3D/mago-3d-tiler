@@ -496,6 +496,9 @@ public class GlobalOptions {
         if (instance.getMeshCompression() == MeshCompression.DRACO && instance.getOutputFormat() == FormatType.PNTS) {
             log.warn("[WARN] '--meshCompression draco' applies to mesh content only; {} content is written uncompressed.", instance.getOutputFormat());
         }
+        if (instance.getMeshCompression() == MeshCompression.MESHOPT && (instance.getOutputFormat() != FormatType.PNTS || "1.0".equals(instance.getTilesVersion()))) {
+            log.warn("[WARN] '--meshCompression meshopt' applies to 3D Tiles 1.1 point clouds only; {} content is written uncompressed.", instance.getOutputFormat());
+        }
         if (instance.isPhotogrammetry() && instance.getMeshCompression() != MeshCompression.DRACO) {
             instance.setUseQuantization(true);
             instance.setMeshCompression(MeshCompression.QUANTIZE);

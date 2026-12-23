@@ -26,7 +26,7 @@ public enum ProcessOptions {
     GEOID_PATH("geoid", "ge", true, false, "Geoid file path for height correction, \n(default: Ellipsoid)(options: Ellipsoid, EGM84, EGM96, EGM2008 or GeoTIFF File Path)"),
     INSTANCE_PATH("instance", "if", true, false, "Instance file path for I3DM \n(default: {OUTPUT}/instance.dae)"),
 
-    MESH_COMPRESSION("meshCompression", "mcp", true, false, "Mesh compression of glTF content \n(default: none)(options: none, quantize, draco)\n(quantize: \"KHR_mesh_quantization\", draco: \"KHR_draco_mesh_compression\" for batched and instanced models)"),
+    MESH_COMPRESSION("meshCompression", "mcp", true, false, "Mesh compression of glTF content \n(default: none)(options: none, quantize, draco, meshopt)\n(quantize: \"KHR_mesh_quantization\", draco: \"KHR_draco_mesh_compression\" for batched and instanced models, meshopt: \"EXT_meshopt_compression\" for 3D Tiles 1.1 point clouds)"),
     TEXTURE_COMPRESSION("textureCompression", "tcp", true, false, "Texture compression of glTF content \n(default: none)(options: none, ktx2)\n(none: source JPEG/PNG, ktx2: Basis Universal ETC1S with mipmaps via \"KHR_texture_basisu\", about 1/8 of the GPU memory)"),
     MAX_TILE_TEXTURE_SIZE("maxTileTextureSize", "mts", true, false, "[Batched] Texture budget of one tile, as the side of a square atlas in pixels: the atlases of a tile hold at most size x size texels together, so a tile needs at most size x size x 4 bytes of GPU memory \n(default: 2048)"),
     UNLIT("unlit", "ul", false, false, "Write unlit materials via \"KHR_materials_unlit\" Extension, so textures show their own colors without scene lighting"),

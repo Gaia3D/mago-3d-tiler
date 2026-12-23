@@ -2,6 +2,7 @@ package com.gaia3d.process.postprocess.pointcloud;
 
 import com.gaia3d.basic.geometry.GaiaBoundingBox;
 import com.gaia3d.command.mago.GlobalOptions;
+import com.gaia3d.command.mago.MeshCompression;
 import com.gaia3d.converter.gltf.tiles.PointCloudGltfWriter;
 import com.gaia3d.converter.pointcloud.GaiaLasPoint;
 import com.gaia3d.converter.pointcloud.GaiaPointCloud;
@@ -28,7 +29,7 @@ public class PointCloudModelV2 implements ContentModel {
     private final PointCloudGltfWriter gltfWriter;
 
     public PointCloudModelV2() {
-        this.gltfWriter = new PointCloudGltfWriter();
+        this.gltfWriter = new PointCloudGltfWriter(GlobalOptions.getInstance().getMeshCompression() == MeshCompression.MESHOPT);
     }
 
     @Override
